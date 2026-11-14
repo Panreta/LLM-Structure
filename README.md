@@ -5,7 +5,7 @@ The visualization of large language model structure based on intuitive mathemati
 
 The site is built by GitHub Pages (Jekyll), so adding a diagram means adding files. No build step is needed.
 
-1. **Add an entry to `_data/diagrams.yml`.** List order is the order on the home page:
+1. **Add an entry at the top of `_data/diagrams.yml`.** List order is the order on the home page, newest first:
 
    ```yaml
    - id: group-theory
