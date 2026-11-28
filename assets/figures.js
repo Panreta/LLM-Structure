@@ -3269,15 +3269,11 @@
       s.z = m > 1.5 ? [z[0] * 1.5 / m, z[1] * 1.5 / m] : z;
     },
     describe: byBlock({
-      taylor: "Each blue rod is one term <i>a<sub>n</sub>z<sup>n</sup></i> of the Taylor series, laid head to tail from 0. Brown dot: the point <i>z</i> (drag it). Brown ring: the true value <i>f</i>(<i>z</i>). Dashed: the unit circle |<i>z</i>| = 1, the boundary of convergence for 1/(1 − <i>z</i>).",
-      polar: function (s) {
-        return s.slice === "theta"
-          ? "Top left: <i>z</i> moves out along a ray. Gray: the path of <i>f</i>. Small graph: Re and Im of <i>f</i> against <i>r</i>."
-          : "Top left: <i>z</i> goes around a circle. Gray: the closed curve <i>f</i> traces.";
-      },
-      coefficients: "The rods of <i>g</i>(θ)<i>e</i><sup>−<i>in</i>θ</sup>: multiplying by <i>e</i><sup>−<i>in</i>θ</sup> stops rod <i>n</i> (brown, drawn first) and the others keep turning. Gray: the curve the tip traces. Brown dot: the average of the tip so far, which lands on the end of the brown rod, <i>c<sub>n</sub></i>, after every full turn.",
-      laurent: "A closed curve (dashed) drawn by rods <i>c<sub>n</sub>e<sup>inθ</sup></i> with |<i>n</i>| ≤ <i>K</i>. Blue rods have <i>n</i> &gt; 0 and turn counterclockwise; brown rods have <i>n</i> &lt; 0 and turn clockwise. Gray: the partial sum <i>S<sub>K</sub></i>(θ) for one full turn.",
-      "real-series": "Left: rods <i>b<sub>n</sub>e<sup>inθ</sup></i> of a one-sided (Taylor) series. Right: the height of their tip, Im = Σ <i>b<sub>n</sub></i> sin <i>n</i>θ, plotted against θ. Dashed: the wave being approximated; blue: the partial sum with <i>N</i> rods."
+      taylor: "Blue rods: the terms <i>a<sub>n</sub>z<sup>n</sup></i>. Brown dot: <i>z</i> (drag it). Brown ring: <i>f</i>(<i>z</i>).",
+      polar: function (s) { return s.slice === "theta" ? "θ fixed: <i>z</i> moves out along a ray and the rods grow." : "<i>r</i> fixed: <i>z</i> goes around a circle and the rods turn."; },
+      coefficients: "Rod <i>n</i> (brown) stands still. The brown dot is the average of the tip.",
+      laurent: "Blue rods turn one way, brown rods the other.",
+      "real-series": "The height of the tip draws the wave."
     }),
 
     taylor: function (s, p) {
@@ -3300,10 +3296,8 @@
       }
       p.label("ta-z", "z", sc.x(z[0]) + 8, sc.y(z[1]) + 6, "se");
       p.label("ta-f" + s.tf, exp ? "f(z) = e^z = \\sum_{n \\ge 0} \\frac{z^n}{n!}" : "f(z) = \\frac{1}{1 - z} = \\sum_{n \\ge 0} z^n \\quad (|z| < 1)", 16, 14, "se");
-      p.label("ta-a", "a_n = \\frac{f^{(n)}(0)}{n!}", 16, 66, "se");
       var err = FO.abs([tip[0] - fz[0], tip[1] - fz[1]]), mz = FO.abs(z);
-      return "<i>z</i> = " + FO.str(z) + " (|<i>z</i>| = " + num(mz) + ") &nbsp;·&nbsp; sum of " + N + " rods " + FO.str(tip) + " vs <i>f</i>(<i>z</i>) = " + FO.str(fz) + " (error " + num(err, 4) + ") &nbsp;·&nbsp; " +
-        (exp ? "rods shrink like |<i>z</i>|<sup><i>n</i></sup>/<i>n</i>!, so the chain converges for every <i>z</i>" : mz < 1 ? "rods shrink like |<i>z</i>|<sup><i>n</i></sup>: the chain converges, slowly near the circle" : "|<i>z</i>| ≥ 1: the rods never shrink and the chain diverges");
+      return N + " rods" + (exp || FO.abs(z) < 1 ? "" : ": |<i>z</i>| ≥ 1, so the chain does not settle");
     },
 
     polar: function (s, p) {
@@ -3339,10 +3333,8 @@
       p.circle(gi, zx, zy, 5, "dot c-accent");
       p.label("po-z" + s.slice, fixR ? "z = re^{i\\theta},\\ r \\text{ fixed}" : "z = re^{i\\theta},\\ \\theta \\text{ fixed}", ix, iy + 84, "s");
       p.label("po-f" + s.pp, FO.ptex[s.pp], 16, 240, "se");
-      p.label("po-s", "f(re^{i\\theta}) = \\sum_n a_n r^n e^{in\\theta}", 16, 272, "se");
-      p.label("po-k" + s.slice, fixR ? "\\text{fix } r\\text{: Fourier series in } \\theta" : "\\text{fix } \\theta\\text{: Taylor series in } r", 16, 310, "se");
-      p.label("po-c" + s.slice, fixR ? "\\sum_n \\bigl(a_n r^n\\bigr)\\, e^{in\\theta}" : "\\sum_n \\bigl(a_n e^{in\\theta}\\bigr)\\, r^n", 16, 340, "se");
-      if (fixR) return "<i>r</i> fixed: rods keep their lengths and rotate. A Fourier series in θ.";
+      p.label("po-k" + s.slice, fixR ? "\\text{fix } r\\text{: Fourier series in } \\theta" : "\\text{fix } \\theta\\text{: Taylor series in } r", 16, 274, "se");
+      if (fixR) return "";
       // inset graph: Re and Im of f(re^{iθ}) against the real variable r
       var gb = [405, Math.sin(th) >= -0.05 ? 252 : 22, 178, 124], F = function (rr) { var q = [0, 0]; ns.forEach(function (n) { var v = term(n, rr, th); q[0] += v[0]; q[1] += v[1]; }); return q; };
       var lo = 0, hi = 0, RE = [], IM = [];
@@ -3359,7 +3351,7 @@
       p.label("po-gre", "\\operatorname{Re}", GX(RMAX) - 2, GY(RE[100]), RE[100] >= IM[100] ? "sw" : "nw");
       p.label("po-gim", "\\operatorname{Im}", GX(RMAX) - 2, GY(IM[100]), RE[100] >= IM[100] ? "nw" : "sw");
       p.label("po-gr", "r", GX(RMAX) + 4, GY(0), "e");
-      return "θ fixed: rods keep their angles and grow. A Taylor series in <i>r</i>" + (Math.abs(Math.sin(th)) < 0.01 && Math.cos(th) > 0 ? "; at θ = 0 it is the real Taylor series." : ". Set θ = 0 for the real Taylor series.");
+      return "";
     },
 
     coefficients: function (s, p) {
@@ -3380,11 +3372,8 @@
       p.circle(g, sc.x(mean[0]), sc.y(mean[1]), 7, "dot c-warm");
       p.label("co-c" + n, "c_" + n, sc.x(C[n][0] / 2) + 6, sc.y(C[n][1] / 2) + 6, "se");
       p.label("co-m", "\\text{mean}", sc.x(mean[0]) - 10, sc.y(mean[1]) - 6, "nw");
-      p.label("co-g", "g(\\theta) = \\sum_{k \\ge 0} c_k e^{ik\\theta}", 16, 14, "se");
-      p.label("co-u" + n, "g(\\theta)\\,e^{-i" + n + "\\theta} = \\sum_k c_k e^{i(k - " + n + ")\\theta}", 16, 52, "se");
       p.label("co-f", "c_n = \\frac{1}{2\\pi}\\int_0^{2\\pi} g(\\theta)\\, e^{-in\\theta}\\, d\\theta", 16, 96, "se");
-      return "θ = " + num(th) + " (" + num(th / (2 * Math.PI), 2) + " turns) &nbsp;·&nbsp; mean of the tip over [0, θ] = " + FO.str(mean) + " &nbsp;·&nbsp; <i>c</i><sub>" + n + "</sub> = " + FO.str(C[n]) +
-        " &nbsp;·&nbsp; rod <i>k</i> now turns at speed <i>k</i> − " + n + ", and every whole turn averages it to 0";
+      return "average of the tip → <i>c</i><sub>" + n + "</sub>";
     },
 
     laurent: function (s, p) {
@@ -3400,13 +3389,11 @@
       var pts = FO.chain(p, g, sc, vs, function (j) { var n = ns[j]; return (Math.abs(n) > 3 ? "thin " : "") + (n > 0 ? "c-accent" : n < 0 ? "c-warm" : "c-muted"); }), tip = pts[vs.length];
       p.circle(g, sc.x(tip[0]), sc.y(tip[1]), 5.5, "dot");
       ns.forEach(function (n) { E2 += S.c[n][0] * S.c[n][0] + S.c[n][1] * S.c[n][1]; });
-      p.label("la-s", "g(\\theta) \\approx S_K(\\theta) = \\sum_{|n| \\le K} c_n e^{in\\theta}", 16, 14, "se");
       p.label("la-p", "\\text{blue: } n > 0, \\text{ counterclockwise}", 16, 330, "se");
       p.label("la-n", "\\text{brown: } n < 0, \\text{ clockwise}", 16, 358, "se");
       var rel = Math.sqrt(Math.max(S.E - E2, 0) / S.E);
       var live = ns.filter(function (n) { return FO.abs(S.c[n]) > 2e-3; }).sort(function (x, y) { return Math.abs(x) - Math.abs(y) || y - x; }).map(function (n) { return num(n, 0); });
-      return (2 * K + 1) + " rods, |<i>n</i>| ≤ " + K + "; nonzero ones: <i>n</i> = " + live.join(", ") +
-        " &nbsp;·&nbsp; relative error ‖<i>g</i> − <i>S<sub>K</sub></i>‖ / ‖<i>g</i>‖ = √(Σ<sub>|<i>n</i>|&gt;<i>K</i></sub> |<i>c<sub>n</sub></i>|² / Σ |<i>c<sub>n</sub></i>|²) = " + num(100 * rel, 2) + "% (Parseval)";
+      return (2 * K + 1) + " rods";
     },
 
     "real-series": function (s, p) {
@@ -3428,12 +3415,10 @@
       p.line(g, wh.x(tip[0]), wh.y(tip[1]), GX(th), GY(tip[1]), "curve thin c-warm dash");
       p.circle(g, wh.x(tip[0]), wh.y(tip[1]), 5.5, "dot c-warm");
       p.circle(gg, GX(th), GY(tip[1]), 5.5, "dot c-warm");
-      p.label("rs-f" + s.rw, sq ? "\\frac{4}{\\pi}\\sum_{n\\ \\text{odd}} \\frac{\\sin n\\theta}{n} = \\operatorname{Im}\\, \\frac{4}{\\pi}\\sum_{n\\ \\text{odd}} \\frac{e^{in\\theta}}{n} = \\operatorname{Im}\\, \\frac{2}{\\pi}\\log\\frac{1 + z}{1 - z}"
-        : "2\\sum_{n \\ge 1} \\frac{(-1)^{n+1}\\sin n\\theta}{n} = \\operatorname{Im}\\, 2\\sum_{n \\ge 1} \\frac{(-1)^{n+1} e^{in\\theta}}{n} = \\operatorname{Im}\\, 2\\log(1 + z)", 16, 14, "se");
+      p.label("rs-f", "\\text{height of the tip} = \\sum b_n \\sin n\\theta", 16, 14, "se");
       p.label("rs-t", "\\theta", gx1 + 4, cy + 6, "sw");
       var lim = sq ? 1 : Math.PI, jump = sq ? 2 : 2 * Math.PI;
-      return "θ = " + num(th) + ", height of the tip = <i>S<sub>N</sub></i>(θ) = " + num(tip[1], 3) + " &nbsp;·&nbsp; peak of <i>S<sub>N</sub></i> = " + num(mx, 3) + " vs " + (sq ? "1" : "π") + ": overshoot " + num(100 * (mx - lim) / jump, 1) +
-        "% of the jump (Gibbs: tends to 8.9%, never to 0) &nbsp;·&nbsp; <i>z</i> = <i>e</i><sup><i>i</i>θ</sup> on the unit circle";
+      return N + " rods";
     }
   };
 
