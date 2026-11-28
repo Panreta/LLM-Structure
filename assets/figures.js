@@ -294,7 +294,7 @@
         n.classList.toggle("on", n.getAttribute("data-part") === slug);
       });
     }
-    return { highlight: highlight };
+    return { highlight: highlight, redraw: draw };
   }
 
   // ---------- the figures ----------
@@ -3398,6 +3398,99 @@
       var lim = sq ? 1 : Math.PI, jump = sq ? 2 : 2 * Math.PI;
       return "θ = " + num(th) + ", height of the tip = <i>S<sub>N</sub></i>(θ) = " + num(tip[1], 3) + " &nbsp;·&nbsp; peak of <i>S<sub>N</sub></i> = " + num(mx, 3) + " vs " + (sq ? "1" : "π") + ": overshoot " + num(100 * (mx - lim) / jump, 1) +
         "% of the jump (Gibbs: tends to 8.9%, never to 0) &nbsp;·&nbsp; <i>z</i> = <i>e</i><sup><i>i</i>θ</sup> on the unit circle";
+    }
+  };
+
+  // The Fourier series lab (fourier-lab.html): any formula g(θ), sampled on one
+  // period, split into frequencies by the DFT and drawn as rotating rods.
+  // The page calls load(f) with a compiled formula, then the handle's redraw().
+  var LAB = { M: 2048, KMAX: 60 };
+  LAB.analyze = function (f, a) {
+    var M = LAB.M, z = [], j, n, mx = 0, mi = 0, E = 0;
+    for (j = 0; j < M; j++) {
+      var v = f(a + 2 * Math.PI * j / M);
+      if (!isFinite(v[0]) || !isFinite(v[1])) throw new Error("The formula is undefined at θ = " + num(a + 2 * Math.PI * j / M) + ".");
+      z.push(v); mx = Math.max(mx, FO.abs(v)); mi = Math.max(mi, Math.abs(v[1])); E += (v[0] * v[0] + v[1] * v[1]) / M;
+    }
+    // c_n = (1/M) Σ z_j e^{−in(a + 2πj/M)}, so that g(θ) ≈ Σ c_n e^{inθ} with θ itself
+    var c = {};
+    for (n = -LAB.KMAX; n <= LAB.KMAX; n++) {
+      var re = 0, im = 0;
+      for (j = 0; j < M; j++) { var ang = -n * (a + 2 * Math.PI * j / M), co = Math.cos(ang), si = Math.sin(ang); re += z[j][0] * co - z[j][1] * si; im += z[j][0] * si + z[j][1] * co; }
+      c[n] = [re / M, im / M];
+    }
+    return { z: z, c: c, E: E, R: mx || 1, real: mi <= 1e-9 * (mx || 1), a: a, curves: {} };
+  };
+  LAB.S = function (d, K, th) {
+    var q = [0, 0];
+    for (var n = -K; n <= K; n++) { var v = FO.mul(d.c[n], FO.cis(1, n * th)); q[0] += v[0]; q[1] += v[1]; }
+    return q;
+  };
+
+  specs["fourier-lab"] = {
+    alt: "Rotating rods drawing the Fourier series of a typed formula: for a real function, a one-sided chain whose height traces the graph; for a complex function, rods turning both ways that draw a closed curve.",
+    box: FO.box,
+    controls: [
+      { key: "K", label: "Rods", min: 1, max: 60, step: 1, value: 12, show: function (v) { return "|n| ≤ " + v; } },
+      { key: "dom", label: "Period", type: "choice", value: "sym", options: [["sym", "−π ≤ θ < π"], ["pos", "0 ≤ θ < 2π"]] },
+      PLAY
+    ],
+    init: function (s) { s.t = 1; },
+    load: function (f, info) { this.f = f; this.info = info || {}; this.data = null; this.err = null; },
+    animating: function (s) { return !!this.data && s.play === "on"; },
+    step: function (s, dt) { s.t = (s.t + dt * 0.7) % (2 * Math.PI); },
+    describe: function (s) {
+      if (!this.data) return "";
+      return this.data.real
+        ? "Left: the rods <i>i c</i><sub>0</sub> and 2<i>i c<sub>n</sub>e<sup>in</sup></i><sup>θ</sup> for 1 ≤ <i>n</i> ≤ <i>K</i>, a one-sided (Taylor) chain. Right: the height of its tip against θ, which is the partial sum <i>S<sub>K</sub></i>(θ) (blue). Dashed: your function over one period."
+        : "Rods <i>c<sub>n</sub>e<sup>in</sup></i><sup>θ</sup> with |<i>n</i>| ≤ <i>K</i>, head to tail. Blue rods (<i>n</i> &gt; 0) turn counterclockwise, brown rods (<i>n</i> &lt; 0) clockwise. Dashed: your curve <i>g</i>(θ) in the complex plane; gray: the partial sum <i>S<sub>K</sub></i>.";
+    },
+    render: function (s, p) {
+      var a = s.dom === "sym" ? -Math.PI : 0, d = this.data, K = s.K, i, n;
+      if (this.f && (!d || d.a !== a)) {
+        try { d = this.data = LAB.analyze(this.f, a); this.err = null; } catch (e) { d = this.data = null; this.err = e.message; }
+      }
+      if (!d) { p.big(p.g(null), W / 2, H / 2, this.err ? "?" : "…", 60, "c-muted"); return this.err ? "<b>Can't draw this:</b> " + this.err : "Type a formula above."; }
+      var th = a + s.t, g = p.g(null, true), vs, pts, tip, key = K, E2 = 0;
+      for (n = -K; n <= K; n++) E2 += d.c[n][0] * d.c[n][0] + d.c[n][1] * d.c[n][1];
+      var rel = d.E > 0 ? Math.sqrt(Math.max(d.E - E2, 0) / d.E) : 0;
+      var top = [], ns = [];
+      for (n = -LAB.KMAX; n <= LAB.KMAX; n++) if (FO.abs(d.c[n]) > 1e-3 * d.R) ns.push(n);
+      ns.sort(function (x, y) { return FO.abs(d.c[y]) - FO.abs(d.c[x]); });
+      ns.slice(0, 6).forEach(function (n) { top.push("<i>c</i><sub>" + num(n, 0) + "</sub> = " + FO.str(d.c[n])); });
+      if (d.real) {
+        var u = 118 / Math.max(d.R, FO.abs(d.c[0]) + 2 * FO.abs(d.c[1]) + 2 * FO.abs(d.c[2])), cy = 200, wh = FO.px(160, cy, u), gx0 = 310, gx1 = 585;
+        var GX = function (t) { return gx0 + (gx1 - gx0) * (t - a) / (2 * Math.PI); }, GY = function (y) { return cy - y * u; };
+        if (!d.curves[key]) { var cv = []; for (i = 0; i <= 600; i++) { var t = a + 2 * Math.PI * i / 600; cv.push([GX(t), GY(LAB.S(d, K, t)[0])]); } d.curves[key] = cv; }
+        var gg = p.g(null);
+        p.line(gg, gx0, cy, gx1 + 6, cy, "axisline");
+        p.line(gg, GX(0), GY(1.3 * d.R), GX(0), GY(-1.3 * d.R), "axisline");
+        (a < 0 ? [[-Math.PI, "−π"], [Math.PI, "π"]] : [[Math.PI, "π"], [2 * Math.PI, "2π"]]).forEach(function (q) { p.line(gg, GX(q[0]), cy, GX(q[0]), cy + 6, "tick"); p.text(gg, GX(q[0]) + (q[0] === a + 2 * Math.PI ? -8 : 0), cy + 22, q[1]); });
+        p.poly(gg, d.z.filter(function (q, j) { return j % 4 === 0; }).concat([d.z[0]]).map(function (q, j, arr) { return [GX(a + 2 * Math.PI * j / (arr.length - 1)), GY(q[0])]; }), "curve thin c-muted dash");
+        p.poly(gg, d.curves[key], "curve c-accent");
+        vs = [FO.mul([0, 1], d.c[0])];
+        for (n = 1; n <= K; n++) vs.push(FO.mul([0, 2], FO.mul(d.c[n], FO.cis(1, n * th))));
+        pts = FO.chain(p, g, wh, vs, function (k) { return (k > 3 ? "thin " : "") + (k ? "c-accent" : "c-muted"); }); tip = pts[vs.length];
+        p.line(g, wh.x(tip[0]), wh.y(tip[1]), GX(th), GY(tip[1]), "curve thin c-warm dash");
+        p.circle(g, wh.x(tip[0]), wh.y(tip[1]), 5.5, "dot c-warm");
+        p.circle(gg, GX(th), GY(tip[1]), 5.5, "dot c-warm");
+        p.label("lab-t", "\\theta", GX(a + 1.5 * Math.PI), cy + 6, "s");
+      } else {
+        var k = 175 / d.R, sc = FO.px(W / 2, H / 2, k);
+        if (!d.curves[key]) { var cv2 = []; for (i = 0; i <= 500; i++) cv2.push(LAB.S(d, K, a + 2 * Math.PI * i / 500)); d.curves[key] = cv2; }
+        p.line(g, 12, sc.y(0), W - 12, sc.y(0), "axisline");
+        p.line(g, sc.x(0), 12, sc.x(0), H - 12, "axisline");
+        p.poly(g, d.z.map(function (q) { return [sc.x(q[0]), sc.y(q[1])]; }), "curve thin c-muted dash", true);
+        p.poly(g, d.curves[key].map(function (q) { return [sc.x(q[0]), sc.y(q[1])]; }), "curve thin c-muted");
+        var order = FO.freqs(K);
+        vs = order.map(function (n) { return FO.mul(d.c[n], FO.cis(1, n * th)); });
+        pts = FO.chain(p, g, sc, vs, function (j) { var n = order[j]; return (Math.abs(n) > 3 ? "thin " : "") + (n > 0 ? "c-accent" : n < 0 ? "c-warm" : "c-muted"); }); tip = pts[vs.length];
+        p.circle(g, sc.x(tip[0]), sc.y(tip[1]), 5.5, "dot");
+      }
+      return (d.real ? "Real function: drawn as the shadow of a one-sided chain" : "Complex function: drawn as a curve in the plane") +
+        " &nbsp;·&nbsp; relative error ‖<i>g</i> − <i>S<sub>K</sub></i>‖ / ‖<i>g</i>‖ = " + num(100 * rel, 2) + "% (Parseval)" +
+        " &nbsp;·&nbsp; largest coefficients: " + (top.join(", ") || "none") +
+        (this.info.infinite ? " &nbsp;·&nbsp; an infinite sum is cut at " + window.LatexExpr.NINF + " terms" : "");
     }
   };
 

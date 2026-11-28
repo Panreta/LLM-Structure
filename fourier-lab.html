@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fourier series lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .lab{display:grid;gap:18px;margin-top:16px}
+  @media (min-width:980px){.lab{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:start}}
+  .lab-input label{display:block;margin-bottom:6px;color:var(--muted);font:500 .9rem system-ui,-apple-system,"Segoe UI",sans-serif}
+  .lab-input textarea{width:100%;min-height:96px;padding:10px 12px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--ink) 25%,transparent);background:var(--surface);color:var(--ink);font:15px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical}
+  .lab-input textarea:focus-visible{outline:3px dashed var(--focus);outline-offset:2px}
+  .preview{min-height:3.2em;margin-top:10px;padding:8px 12px;border-radius:12px;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--ink) 12%,transparent);overflow-x:auto}
+  .lab-error{margin:8px 0 0;color:var(--warm);font:500 .95rem system-ui,-apple-system,"Segoe UI",sans-serif}
+  .help{margin-top:14px;color:var(--ink)}
+  .help summary{cursor:pointer;color:var(--focus);font:600 .9rem system-ui,-apple-system,"Segoe UI",sans-serif}
+  .help ul{padding-left:1.2em;margin:8px 0}
+  .help code{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:color-mix(in srgb,var(--ink) 7%,transparent);padding:1px 4px;border-radius:4px}
+  .links{display:flex;gap:18px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="links">
+    <a class="back" href="./">&larr; All diagrams</a>
+    <a class="back" href="./#fourier">The Fourier series story</a>
+  </div>
+  <header class="top">
+    <h1>Fourier series lab</h1>
+    <p class="sub">Type a periodic function or a Fourier series in LaTeX, Markdown or plain text. It is read over one period, split into frequencies, and drawn as rotating rods.</p>
+  </header>
+
+  <main class="lab">
+    <section class="lab-input">
+      <label for="src">Formula for g(θ) (use θ, t or x for the angle)</label>
+      <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <div class="chips" id="examples" role="group" aria-label="Examples"></div>
+      <div class="preview" id="preview" aria-live="polite"></div>
+      <p class="lab-error" id="err" role="alert" hidden></p>
+      <details class="help">
+        <summary>What can I type?</summary>
+        <ul>
+          <li>LaTeX, with or without <code>$$ … $$</code>. A left side such as <code>f(\theta) =</code> is ignored. If you paste a Markdown paragraph, the first <code>$$ … $$</code> block is used.</li>
+          <li>Angle: <code>\theta</code>, <code>θ</code>, <code>t</code> or <code>x</code>. Imaginary unit: <code>i</code>. Constants: <code>\pi</code>, <code>e</code>.</li>
+          <li><code>+ - * / ^</code>, <code>\cdot</code>, <code>\frac{a}{b}</code> (or <code>\frac12</code>), <code>\sqrt{…}</code>, <code>|…|</code>, implicit products like <code>2n\theta</code>.</li>
+          <li>Functions: <code>\sin \cos \tan \sinh \cosh \tanh \exp \log \ln</code>, <code>\operatorname{sign}</code>, <code>\operatorname{Re}</code>, <code>\operatorname{Im}</code>, <code>\overline{…}</code>; powers like <code>\sin^3 t</code>. <code>\sin n\theta</code> means sin(nθ).</li>
+          <li>Sums: <code>\sum_{n=1}^{\infty}</code>, <code>\sum_{n=-5}^{5}</code>, <code>\sum_{n \in \mathbb{Z}}</code>, <code>\sum_{n\ \text{odd}}</code>, <code>\sum_{n=1,3,5,\dots}</code>. An infinite sum keeps 300 terms. The sum covers the product that follows it, up to the next + or −.</li>
+          <li>Real formulas are drawn as a wave, the shadow of a one-sided chain of rods. Complex formulas, such as <code>x(t) + i\,y(t)</code>, are drawn as a closed curve.</li>
+        </ul>
+      </details>
+    </section>
+    <section id="fig" aria-label="Rotating rods"></section>
+  </main>
+</div>
+
+<script>
+window.MathJax = {
+  tex: { inlineMath: [["\\(", "\\)"]], displayMath: [["\\[", "\\]"]] },
+  svg: { fontCache: "global" },
+  options: { enableMenu: false },
+  startup: { typeset: false, pageReady: function () { return MathJax.startup.defaultPageReady().then(function () { window.dispatchEvent(new Event("mj-ready")); }); } }
+};
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<script defer src="assets/latex-expr.js"></script>
+<script defer src="assets/figures.js"></script>
+<script>
+window.addEventListener("DOMContentLoaded", function () {
+  "use strict";
+  var EXAMPLES = [
+    ["Square wave", "\\frac{4}{\\pi}\\sum_{n\\ \\text{odd}} \\frac{\\sin n\\theta}{n}"],
+    ["Sawtooth", "f(\\theta) = \\theta"],
+    ["Triangle", "\\frac{\\pi}{2} - \\frac{4}{\\pi}\\sum_{k=1}^{\\infty} \\frac{\\cos (2k-1)\\theta}{(2k-1)^2}"],
+    ["Parabola", "$$ f(x) = x^2 $$"],
+    ["Two rods", "2e^{i\\theta} + e^{2i\\theta}"],
+    ["Epicycles", "e^{i\\theta} + \\frac{1}{2} e^{-3i\\theta} + \\frac{1}{4} e^{6i\\theta}"],
+    ["Heart", "16\\sin^3 t + i\\,(13\\cos t - 5\\cos 2t - 2\\cos 3t - \\cos 4t)"]
+  ];
+  var src = document.getElementById("src"), preview = document.getElementById("preview"), err = document.getElementById("err");
+  var spec = Figures.specs["fourier-lab"];
+  function typeset(node) {
+    var M = window.MathJax;
+    if (M && M.typesetPromise) { if (M.typesetClear) M.typesetClear([node]); M.typesetPromise([node]).catch(function () {}); }
+  }
+  var fig = Figures.mount(document.getElementById("fig"), "fourier-lab", { typeset: typeset });
+
+  // What MathJax should show: the first $$…$$ block if there is one, else everything.
+  function texOf(s) {
+    var m = /\$\$([\s\S]+?)\$\$/.exec(s) || /\\\[([\s\S]+?)\\\]/.exec(s) || /\$([^$]+)\$/.exec(s);
+    return (m ? m[1] : s).trim();
+  }
+  function update() {
+    var s = src.value;
+    try { localStorage.setItem("fourier-lab", s); } catch (e) {}
+    preview.textContent = "\\[" + texOf(s) + "\\]";
+    typeset(preview);
+    try {
+      var c = LatexExpr.compile(s);
+      spec.load(c.f, { infinite: c.infinite });
+      err.hidden = true;
+    } catch (e) {
+      spec.load(null);
+      err.textContent = e.message;
+      err.hidden = false;
+    }
+    fig.redraw();
+  }
+  var timer = null;
+  src.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(update, 350); });
+
+  var box = document.getElementById("examples");
+  EXAMPLES.forEach(function (ex) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "chip chip-sm"; b.textContent = ex[0];
+    b.addEventListener("click", function () { src.value = ex[1]; update(); });
+    box.appendChild(b);
+  });
+
+  var saved = null;
+  try { saved = localStorage.getItem("fourier-lab"); } catch (e) {}
+  src.value = saved || EXAMPLES[0][1];
+  update();
+  window.addEventListener("mj-ready", function () { typeset(preview); typeset(document.getElementById("fig")); });
+});
+</script>
+</body>
+</html>
