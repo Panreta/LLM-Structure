@@ -5,7 +5,7 @@
   title: From Taylor series to Fourier series
   labels: [Calculus, Complex Analysis]
   figure: fourier
-  description: "Write a complex Taylor series in polar form and each term becomes a rod of fixed length turning at a whole-number speed. On the unit circle that is a Fourier series: coefficients by unwinding, negative frequencies for any closed curve, and real waves as the shadow of a rod chain."
+  description: "Put z = re^{iθ} in a complex Taylor series: fix θ and it is a real Taylor series in r; fix r and it is a Fourier series in θ, each term a rod of fixed length turning at a whole-number speed. Then coefficients by unwinding, negative frequencies for any closed curve, and real waves as the shadow of a rod chain."
 
 - id: euler-lagrange
   title: Euler–Lagrange equation

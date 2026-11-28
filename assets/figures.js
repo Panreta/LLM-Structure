@@ -3218,7 +3218,9 @@
     ],
     polar: [
       { key: "pp", label: "Rods", type: "choice", value: "21", options: [["21", "2z + z²"], ["12", "z + 2z²"], ["201", "2z + z³"]] },
-      { key: "pr", label: "Radius", min: 0.3, max: 1.3, step: 0.01, value: 1, show: function (v) { return "r = " + num(v); } }, PLAY
+      { key: "slice", label: "Slice", type: "choice", value: "r", options: [["r", "Fix r: Fourier series"], ["theta", "Fix θ: Taylor series"]] },
+      { key: "pr", label: "Radius", min: 0.3, max: 1.3, step: 0.01, value: 1, show: function (v) { return "r = " + num(v); } },
+      { key: "pth", label: "Angle", min: 0, max: 6.28, step: 0.01, value: 0.5, show: function (v) { return "θ = " + num(v); } }, PLAY
     ],
     coefficients: [{ key: "cn", label: "Coefficient", type: "choice", value: "1", options: [["0", "c₀"], ["1", "c₁"], ["2", "c₂"], ["3", "c₃"]] }, PLAY],
     laurent: [
@@ -3236,7 +3238,11 @@
     alt: "Figures for Fourier series: the Taylor series of a complex function as a chain of arrows, the polar form as rods of fixed length rotating at whole-number speeds, extracting a coefficient by unwinding, a closed curve drawn by rods turning both ways, and square and sawtooth waves as the shadow of a rod chain.",
     story: true,
     box: FO.box,
-    controls: function (s) { return FO.controls[s.ch] || []; },
+    // The polar block shows the slider for whichever of r, θ is held fixed.
+    controls: function (s) {
+      var list = FO.controls[s.ch] || [];
+      return s.ch !== "polar" ? list : list.filter(function (c) { return c.key !== (s.slice === "theta" ? "pr" : "pth"); });
+    },
     init: function (s, thumb) {
       s.ch = thumb ? "laurent" : "taylor";
       for (var c in FO.controls) FO.controls[c].forEach(function (o) { s[o.key] = o.value; });
@@ -3264,7 +3270,11 @@
     },
     describe: byBlock({
       taylor: "Each blue rod is one term <i>a<sub>n</sub>z<sup>n</sup></i> of the Taylor series, laid head to tail from 0. Brown dot: the point <i>z</i> (drag it). Brown ring: the true value <i>f</i>(<i>z</i>). Dashed: the unit circle |<i>z</i>| = 1, the boundary of convergence for 1/(1 − <i>z</i>).",
-      polar: "Top left: <i>z</i> = <i>re</i><sup><i>i</i>θ</sup> going around a circle of radius <i>r</i>. Main: the terms <i>a<sub>n</sub>r<sup>n</sup>e<sup>inθ</sup></i> as rods of fixed length; rod <i>n</i> turns <i>n</i> times while <i>z</i> turns once. Gray: the closed curve their tip <i>f</i>(<i>z</i>) traces.",
+      polar: function (s) {
+        return s.slice === "theta"
+          ? "Top left: <i>z</i> = <i>re</i><sup><i>i</i>θ</sup> moving out along a ray at a fixed angle θ. Main: the terms (<i>a<sub>n</sub>e<sup>inθ</sup></i>) <i>r<sup>n</sup></i> as rods with fixed angles that grow as <i>r</i> grows. Gray: the path of <i>f</i> along the ray. Small graph: its real part (blue) and imaginary part (brown) against <i>r</i>, each a real Taylor series in <i>r</i>; at θ = 0 the imaginary part is 0 and the blue curve is the real function."
+          : "Top left: <i>z</i> = <i>re</i><sup><i>i</i>θ</sup> going around a circle of fixed radius <i>r</i>. Main: the terms (<i>a<sub>n</sub>r<sup>n</sup></i>) <i>e<sup>inθ</sup></i> as rods of fixed length; rod <i>n</i> turns <i>n</i> times while <i>z</i> turns once. Gray: the closed curve <i>f</i> traces, a Fourier series in θ.";
+      },
       coefficients: "The rods of <i>g</i>(θ)<i>e</i><sup>−<i>in</i>θ</sup>: multiplying by <i>e</i><sup>−<i>in</i>θ</sup> stops rod <i>n</i> (brown, drawn first) and the others keep turning. Gray: the curve the tip traces. Brown dot: the average of the tip so far, which lands on the end of the brown rod, <i>c<sub>n</sub></i>, after every full turn.",
       laurent: "A closed curve (dashed) drawn by rods <i>c<sub>n</sub>e<sup>inθ</sup></i> with |<i>n</i>| ≤ <i>K</i>. Blue rods have <i>n</i> &gt; 0 and turn counterclockwise; brown rods have <i>n</i> &lt; 0 and turn clockwise. Gray: the partial sum <i>S<sub>K</sub></i>(θ) for one full turn.",
       "real-series": "Left: rods <i>b<sub>n</sub>e<sup>inθ</sup></i> of a one-sided (Taylor) series. Right: the height of their tip, Im = Σ <i>b<sub>n</sub></i> sin <i>n</i>θ, plotted against θ. Dashed: the wave being approximated; blue: the partial sum with <i>N</i> rods."
@@ -3297,33 +3307,64 @@
     },
 
     polar: function (s, p) {
-      var a = FO.polys[s.pp], r = s.pr, th = s.t, sc = scale([-9, 5.1], [-4.6, 4.6], FO.box), g = p.g(null, true), i, n;
-      var term = function (n, t) { return FO.cis(a[n] * Math.pow(r, n), n * t); }, ns = [];
+      if (s.slice !== s.sliceSeen) { s.sliceSeen = s.slice; s.t = s.slice === "theta" ? 1.2 * Math.PI : 0; }
+      var a = FO.polys[s.pp], fixR = s.slice !== "theta", RMAX = 1.3, sc = scale([-9, 5.1], [-4.6, 4.6], FO.box), g = p.g(null, true), i, n;
+      var r = fixR ? s.pr : RMAX * s.t / (2 * Math.PI), th = fixR ? s.t : s.pth;
+      var term = function (n, rr, t) { return FO.cis(a[n] * Math.pow(rr, n), n * t); }, ns = [];
       for (n = 0; n < a.length; n++) if (a[n]) ns.push(n);
+      // gray: fix r → the closed curve over θ ∈ [0, 2π]; fix θ → the path over r ∈ [0, 1.3]
       var tr = [];
-      for (i = 0; i <= 360; i++) { var t = 2 * Math.PI * i / 360, q = [0, 0]; ns.forEach(function (n) { var v = term(n, t); q[0] += v[0]; q[1] += v[1]; }); tr.push([sc.x(q[0]), sc.y(q[1])]); }
+      for (i = 0; i <= 360; i++) {
+        var rr = fixR ? r : RMAX * i / 360, t = fixR ? 2 * Math.PI * i / 360 : th, q = [0, 0];
+        ns.forEach(function (n) { var v = term(n, rr, t); q[0] += v[0]; q[1] += v[1]; });
+        tr.push([sc.x(q[0]), sc.y(q[1])]);
+      }
       p.line(g, sc.x(-4.6), sc.y(0), sc.x(5.1), sc.y(0), "axisline");
       p.line(g, sc.x(0), sc.y(-4.6), sc.x(0), sc.y(4.6), "axisline");
       p.poly(g, tr, "curve thin c-muted");
-      var vs = ns.map(function (n) { return term(n, th); }), pts = FO.chain(p, g, sc, vs, function (k) { return k ? "c-warm" : "c-accent"; }), tip = pts[vs.length];
+      var vs = ns.map(function (n) { return term(n, r, th); }), pts = FO.chain(p, g, sc, vs, function (k) { return k ? "c-warm" : "c-accent"; }), tip = pts[vs.length];
       p.circle(g, sc.x(tip[0]), sc.y(tip[1]), 6, "dot");
       ns.forEach(function (n, k) {
-        var m = [(pts[k][0] + pts[k + 1][0]) / 2, (pts[k][1] + pts[k + 1][1]) / 2], A = a[n] === 1 ? "" : a[n];
-        p.label("po-r" + s.pp + n, A + "r" + (n > 1 ? "^" + n : "") + "e^{" + (n > 1 ? n : "") + "i\\theta}", sc.x(m[0]) + 8, sc.y(m[1]) - 8, "ne");
+        var m = [(pts[k][0] + pts[k + 1][0]) / 2, (pts[k][1] + pts[k + 1][1]) / 2], A = a[n] === 1 ? "" : a[n], e = "e^{" + (n > 1 ? n : "") + "i\\theta}", rn = "r" + (n > 1 ? "^" + n : "");
+        if (FO.abs(vs[k]) * sc.sx > 14) p.label("po-r" + s.pp + s.slice + n, fixR ? "(" + A + rn + ")\\," + e : "(" + A + e + ")\\," + rn, sc.x(m[0]) + 8, sc.y(m[1]) - 8, "ne");
       });
-      // the z-plane inset
-      var ix = 100, iy = 112, u = 52, gi = p.g(null);
+      // the z-plane inset: a circle (r fixed) or a ray (θ fixed)
+      var ix = 100, iy = 112, u = 52, gi = p.g(null), zx = ix + u * r * Math.cos(th), zy = iy - u * r * Math.sin(th);
       p.rect(gi, ix - 80, iy - 80, 160, 160, "inset");
       p.line(gi, ix - 74, iy, ix + 74, iy, "axisline"); p.line(gi, ix, iy - 74, ix, iy + 74, "axisline");
       p.circle(gi, ix, iy, u, "curve thin c-muted dash");
-      p.circle(gi, ix, iy, u * r, "curve thin");
-      p.line(gi, ix, iy, ix + u * r * Math.cos(th), iy - u * r * Math.sin(th), "curve c-accent");
-      p.circle(gi, ix + u * r * Math.cos(th), iy - u * r * Math.sin(th), 5, "dot c-accent");
-      p.label("po-z", "z = re^{i\\theta}", ix, iy + 84, "s");
-      p.label("po-f" + s.pp, FO.ptex[s.pp], 16, 255, "se");
-      p.label("po-s", "f(re^{i\\theta}) = \\sum_n a_n r^n e^{in\\theta}", 16, 290, "se");
-      var lens = ns.map(function (n) { return "rod " + n + ": length " + (a[n] === 1 ? "" : a[n]) + "<i>r</i>" + (n > 1 ? "<sup>" + n + "</sup>" : "") + " = " + num(a[n] * Math.pow(r, n)) + ", speed " + n; }).join("; ");
-      return "θ = " + num(th) + " &nbsp;·&nbsp; " + lens + " &nbsp;·&nbsp; tip <i>f</i>(<i>z</i>) = " + FO.str(tip) + " &nbsp;·&nbsp; lower <i>r</i>: the faster rods shrink first (<i>r<sup>n</sup></i>)";
+      if (fixR) p.circle(gi, ix, iy, u * r, "curve thin");
+      else p.line(gi, ix, iy, ix + u * RMAX * Math.cos(th), iy - u * RMAX * Math.sin(th), "curve thin");
+      p.line(gi, ix, iy, zx, zy, "curve c-accent");
+      p.circle(gi, zx, zy, 5, "dot c-accent");
+      p.label("po-z" + s.slice, fixR ? "z = re^{i\\theta},\\ r \\text{ fixed}" : "z = re^{i\\theta},\\ \\theta \\text{ fixed}", ix, iy + 84, "s");
+      p.label("po-f" + s.pp, FO.ptex[s.pp], 16, 240, "se");
+      p.label("po-s", "f(re^{i\\theta}) = \\sum_n a_n r^n e^{in\\theta}", 16, 272, "se");
+      p.label("po-k" + s.slice, fixR ? "\\text{fix } r\\text{: Fourier series in } \\theta" : "\\text{fix } \\theta\\text{: Taylor series in } r", 16, 310, "se");
+      p.label("po-c" + s.slice, fixR ? "\\sum_n \\bigl(a_n r^n\\bigr)\\, e^{in\\theta}" : "\\sum_n \\bigl(a_n e^{in\\theta}\\bigr)\\, r^n", 16, 340, "se");
+      if (fixR) {
+        var lens = ns.map(function (n) { return "rod " + n + ": length " + (a[n] === 1 ? "" : a[n]) + "<i>r</i>" + (n > 1 ? "<sup>" + n + "</sup>" : "") + " = " + num(a[n] * Math.pow(r, n)) + ", speed " + n; }).join("; ");
+        return "θ = " + num(th) + " &nbsp;·&nbsp; " + lens + " &nbsp;·&nbsp; tip <i>f</i>(<i>z</i>) = " + FO.str(tip) + " &nbsp;·&nbsp; with <i>r</i> fixed the rods keep their lengths and only turn: Fourier coefficients <i>c<sub>n</sub></i> = <i>a<sub>n</sub>r<sup>n</sup></i>";
+      }
+      // inset graph: Re and Im of f(re^{iθ}) against the real variable r
+      var gb = [405, Math.sin(th) >= -0.05 ? 252 : 22, 178, 124], F = function (rr) { var q = [0, 0]; ns.forEach(function (n) { var v = term(n, rr, th); q[0] += v[0]; q[1] += v[1]; }); return q; };
+      var lo = 0, hi = 0, RE = [], IM = [];
+      for (i = 0; i <= 100; i++) { var q2 = F(RMAX * i / 100); RE.push(q2[0]); IM.push(q2[1]); lo = Math.min(lo, q2[0], q2[1]); hi = Math.max(hi, q2[0], q2[1]); }
+      var pad = 0.12 * (hi - lo || 1); lo -= pad; hi += pad;
+      var GX = function (rr) { return gb[0] + 10 + (gb[2] - 20) * rr / RMAX; }, GY = function (y) { return gb[1] + gb[3] - 8 - (gb[3] - 16) * (y - lo) / (hi - lo); }, gq = p.g(null);
+      p.rect(gq, gb[0], gb[1], gb[2], gb[3], "inset");
+      p.line(gq, GX(0), GY(0), GX(RMAX), GY(0), "axisline");
+      p.line(gq, GX(0), GY(lo), GX(0), GY(hi), "axisline");
+      p.poly(gq, IM.map(function (y, k) { return [GX(RMAX * k / 100), GY(y)]; }), "curve thin c-warm");
+      p.poly(gq, RE.map(function (y, k) { return [GX(RMAX * k / 100), GY(y)]; }), "curve thin c-accent");
+      p.circle(gq, GX(r), GY(tip[1]), 3.5, "dot c-warm");
+      p.circle(gq, GX(r), GY(tip[0]), 4, "dot c-accent");
+      p.label("po-gre", "\\operatorname{Re}", GX(RMAX) - 2, GY(RE[100]), RE[100] >= IM[100] ? "sw" : "nw");
+      p.label("po-gim", "\\operatorname{Im}", GX(RMAX) - 2, GY(IM[100]), RE[100] >= IM[100] ? "nw" : "sw");
+      p.label("po-gr", "r", GX(RMAX) + 4, GY(0), "e");
+      var bs = ns.map(function (n) { return "<i>b</i><sub>" + n + "</sub> = " + FO.str(FO.cis(a[n], n * th)); }).join(", ");
+      return "<i>r</i> = " + num(r) + " &nbsp;·&nbsp; tip <i>f</i>(<i>re</i><sup><i>i</i>θ</sup>) = " + FO.str(tip) + " &nbsp;·&nbsp; with θ fixed the rods keep their angles <i>n</i>θ and only grow like <i>r<sup>n</sup></i>: a power series in the real variable <i>r</i> with coefficients " + bs +
+        (Math.abs(Math.sin(th)) < 0.01 && Math.cos(th) > 0 ? " &nbsp;·&nbsp; θ = 0: every rod lies on the real axis, and this is the real Taylor series of " + FO.ptex[s.pp].replace("f(z) = ", "").replace(/z/g, "<i>x</i>").replace(/\^(\d)/g, "<sup>$1</sup>") : " &nbsp;·&nbsp; set θ = 0 to get the real Taylor series");
     },
 
     coefficients: function (s, p) {
