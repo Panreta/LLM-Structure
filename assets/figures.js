@@ -3272,8 +3272,8 @@
       taylor: "Each blue rod is one term <i>a<sub>n</sub>z<sup>n</sup></i> of the Taylor series, laid head to tail from 0. Brown dot: the point <i>z</i> (drag it). Brown ring: the true value <i>f</i>(<i>z</i>). Dashed: the unit circle |<i>z</i>| = 1, the boundary of convergence for 1/(1 − <i>z</i>).",
       polar: function (s) {
         return s.slice === "theta"
-          ? "Top left: <i>z</i> = <i>re</i><sup><i>i</i>θ</sup> moving out along a ray at a fixed angle θ. Main: the terms (<i>a<sub>n</sub>e<sup>inθ</sup></i>) <i>r<sup>n</sup></i> as rods with fixed angles that grow as <i>r</i> grows. Gray: the path of <i>f</i> along the ray. Small graph: its real part (blue) and imaginary part (brown) against <i>r</i>, each a real Taylor series in <i>r</i>; at θ = 0 the imaginary part is 0 and the blue curve is the real function."
-          : "Top left: <i>z</i> = <i>re</i><sup><i>i</i>θ</sup> going around a circle of fixed radius <i>r</i>. Main: the terms (<i>a<sub>n</sub>r<sup>n</sup></i>) <i>e<sup>inθ</sup></i> as rods of fixed length; rod <i>n</i> turns <i>n</i> times while <i>z</i> turns once. Gray: the closed curve <i>f</i> traces, a Fourier series in θ.";
+          ? "Top left: <i>z</i> moves out along a ray. Gray: the path of <i>f</i>. Small graph: Re and Im of <i>f</i> against <i>r</i>."
+          : "Top left: <i>z</i> goes around a circle. Gray: the closed curve <i>f</i> traces.";
       },
       coefficients: "The rods of <i>g</i>(θ)<i>e</i><sup>−<i>in</i>θ</sup>: multiplying by <i>e</i><sup>−<i>in</i>θ</sup> stops rod <i>n</i> (brown, drawn first) and the others keep turning. Gray: the curve the tip traces. Brown dot: the average of the tip so far, which lands on the end of the brown rod, <i>c<sub>n</sub></i>, after every full turn.",
       laurent: "A closed curve (dashed) drawn by rods <i>c<sub>n</sub>e<sup>inθ</sup></i> with |<i>n</i>| ≤ <i>K</i>. Blue rods have <i>n</i> &gt; 0 and turn counterclockwise; brown rods have <i>n</i> &lt; 0 and turn clockwise. Gray: the partial sum <i>S<sub>K</sub></i>(θ) for one full turn.",
@@ -3342,10 +3342,7 @@
       p.label("po-s", "f(re^{i\\theta}) = \\sum_n a_n r^n e^{in\\theta}", 16, 272, "se");
       p.label("po-k" + s.slice, fixR ? "\\text{fix } r\\text{: Fourier series in } \\theta" : "\\text{fix } \\theta\\text{: Taylor series in } r", 16, 310, "se");
       p.label("po-c" + s.slice, fixR ? "\\sum_n \\bigl(a_n r^n\\bigr)\\, e^{in\\theta}" : "\\sum_n \\bigl(a_n e^{in\\theta}\\bigr)\\, r^n", 16, 340, "se");
-      if (fixR) {
-        var lens = ns.map(function (n) { return "rod " + n + ": length " + (a[n] === 1 ? "" : a[n]) + "<i>r</i>" + (n > 1 ? "<sup>" + n + "</sup>" : "") + " = " + num(a[n] * Math.pow(r, n)) + ", speed " + n; }).join("; ");
-        return "θ = " + num(th) + " &nbsp;·&nbsp; " + lens + " &nbsp;·&nbsp; tip <i>f</i>(<i>z</i>) = " + FO.str(tip) + " &nbsp;·&nbsp; with <i>r</i> fixed the rods keep their lengths and only turn: Fourier coefficients <i>c<sub>n</sub></i> = <i>a<sub>n</sub>r<sup>n</sup></i>";
-      }
+      if (fixR) return "<i>r</i> fixed: rods keep their lengths and rotate. A Fourier series in θ.";
       // inset graph: Re and Im of f(re^{iθ}) against the real variable r
       var gb = [405, Math.sin(th) >= -0.05 ? 252 : 22, 178, 124], F = function (rr) { var q = [0, 0]; ns.forEach(function (n) { var v = term(n, rr, th); q[0] += v[0]; q[1] += v[1]; }); return q; };
       var lo = 0, hi = 0, RE = [], IM = [];
@@ -3362,9 +3359,7 @@
       p.label("po-gre", "\\operatorname{Re}", GX(RMAX) - 2, GY(RE[100]), RE[100] >= IM[100] ? "sw" : "nw");
       p.label("po-gim", "\\operatorname{Im}", GX(RMAX) - 2, GY(IM[100]), RE[100] >= IM[100] ? "nw" : "sw");
       p.label("po-gr", "r", GX(RMAX) + 4, GY(0), "e");
-      var bs = ns.map(function (n) { return "<i>b</i><sub>" + n + "</sub> = " + FO.str(FO.cis(a[n], n * th)); }).join(", ");
-      return "<i>r</i> = " + num(r) + " &nbsp;·&nbsp; tip <i>f</i>(<i>re</i><sup><i>i</i>θ</sup>) = " + FO.str(tip) + " &nbsp;·&nbsp; with θ fixed the rods keep their angles <i>n</i>θ and only grow like <i>r<sup>n</sup></i>: a power series in the real variable <i>r</i> with coefficients " + bs +
-        (Math.abs(Math.sin(th)) < 0.01 && Math.cos(th) > 0 ? " &nbsp;·&nbsp; θ = 0: every rod lies on the real axis, and this is the real Taylor series of " + FO.ptex[s.pp].replace("f(z) = ", "").replace(/z/g, "<i>x</i>").replace(/\^(\d)/g, "<sup>$1</sup>") : " &nbsp;·&nbsp; set θ = 0 to get the real Taylor series");
+      return "θ fixed: rods keep their angles and grow. A Taylor series in <i>r</i>" + (Math.abs(Math.sin(th)) < 0.01 && Math.cos(th) > 0 ? "; at θ = 0 it is the real Taylor series." : ". Set θ = 0 for the real Taylor series.");
     },
 
     coefficients: function (s, p) {
