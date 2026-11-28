@@ -3147,5 +3147,259 @@
     }
   };
 
+  // From the complex Taylor series to the Fourier series: rods that rotate.
+  var FO = { cache: {} };
+  FO.cis = function (r, a) { return [r * Math.cos(a), r * Math.sin(a)]; };
+  FO.mul = function (a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]]; };
+  FO.abs = function (a) { return Math.hypot(a[0], a[1]); };
+  FO.str = function (z) { return num(z[0]) + (z[1] < -0.005 ? " − " : " + ") + num(Math.abs(z[1])) + "<i>i</i>"; };
+  // Rods head to tail from the origin. vs are complex numbers, cls(i) the class of
+  // rod i. Each rod gets a faint circle: the path its tip sweeps. Returns the joints.
+  FO.chain = function (p, g, sc, vs, cls) {
+    var pts = [[0, 0]], i;
+    for (i = 0; i < vs.length; i++) pts.push([pts[i][0] + vs[i][0], pts[i][1] + vs[i][1]]);
+    for (i = 0; i < vs.length; i++) { var R = FO.abs(vs[i]) * sc.sx; if (R > 3) p.circle(g, sc.x(pts[i][0]), sc.y(pts[i][1]), R, "ring"); }
+    for (i = 0; i < vs.length; i++) {
+      p.line(g, sc.x(pts[i][0]), sc.y(pts[i][1]), sc.x(pts[i + 1][0]), sc.y(pts[i + 1][1]), "curve " + cls(i));
+      p.circle(g, sc.x(pts[i][0]), sc.y(pts[i][1]), i ? 2.5 : 4, "dot");
+    }
+    return pts;
+  };
+  // Pixel-based scale for figures that place several panels by hand.
+  FO.px = function (cx, cy, u) { return { sx: u, x: function (v) { return cx + v * u; }, y: function (v) { return cy - v * u; } }; };
+  FO.polys = { "21": [0, 2, 1], "12": [0, 1, 2], "201": [0, 2, 0, 1] };
+  FO.ptex = { "21": "f(z) = 2z + z^2", "12": "f(z) = z + 2z^2", "201": "f(z) = 2z + z^3" };
+  // g(θ) = 0.6 + 2e^{iθ} + e^{0.9i} e^{2iθ} + 0.5i e^{3iθ}
+  FO.gc = [[0.6, 0], [2, 0], FO.cis(1, 0.9), [0, 0.5]];
+  // A polygon sampled at M points equally spaced in arc length.
+  FO.polygon = function (V, M) {
+    var segs = [], tot = 0, i, j, k = 0, acc = 0, out = [];
+    for (i = 0; i < V.length; i++) { var a = V[i], b = V[(i + 1) % V.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); segs.push([a, b, l]); tot += l; }
+    for (j = 0; j < M; j++) {
+      var d = tot * j / M;
+      while (k < segs.length - 1 && d > acc + segs[k][2]) { acc += segs[k][2]; k++; }
+      var s = segs[k], f = (d - acc) / s[2];
+      out.push([s[0][0] + f * (s[1][0] - s[0][0]), s[0][1] + f * (s[1][1] - s[0][1])]);
+    }
+    return out;
+  };
+  // A closed curve, centered and scaled, with its Fourier coefficients c_n (|n| ≤ 60)
+  // from the discrete Fourier transform of M samples, and its mean square E.
+  FO.shape = function (name) {
+    if (FO.cache[name]) return FO.cache[name];
+    var M = 512, z = [], j, n, V = [];
+    if (name === "heart") for (j = 0; j < M; j++) { var t = 2 * Math.PI * j / M, s3 = Math.sin(t); z.push([16 * s3 * s3 * s3, 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)]); }
+    else {
+      if (name === "square") V = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+      else for (j = 0; j < 10; j++) V.push(FO.cis(j % 2 ? 0.42 : 1, Math.PI / 2 + j * Math.PI / 5));
+      z = FO.polygon(V, M);
+    }
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    z.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+    var k = 3.3 / Math.max(x1 - x0, y1 - y0) * 2, cx = 0, cy = 0, E = 0;
+    z.forEach(function (q) { cx += q[0] / M; cy += q[1] / M; });
+    z = z.map(function (q) { return [(q[0] - cx) * k, (q[1] - cy) * k]; });
+    z.forEach(function (q) { E += (q[0] * q[0] + q[1] * q[1]) / M; });
+    var c = {};
+    for (n = -60; n <= 60; n++) {
+      var re = 0, im = 0;
+      for (j = 0; j < M; j++) { var a = -2 * Math.PI * n * j / M, co = Math.cos(a), si = Math.sin(a); re += z[j][0] * co - z[j][1] * si; im += z[j][0] * si + z[j][1] * co; }
+      c[n] = [re / M, im / M];
+    }
+    return (FO.cache[name] = { z: z, c: c, E: E, curves: {} });
+  };
+  // Frequencies in the order 0, 1, −1, 2, −2, …, K, −K.
+  FO.freqs = function (K) { var ns = [0]; for (var n = 1; n <= K; n++) ns.push(n, -n); return ns; };
+
+  FO.controls = {
+    taylor: [
+      { key: "tf", label: "Function", type: "choice", value: "exp", options: [["exp", "eᶻ"], ["geo", "1/(1 − z)"]] },
+      { key: "tN", label: "Terms", min: 1, max: 15, step: 1, value: 5, show: function (v) { return "N = " + v; } }
+    ],
+    polar: [
+      { key: "pp", label: "Rods", type: "choice", value: "21", options: [["21", "2z + z²"], ["12", "z + 2z²"], ["201", "2z + z³"]] },
+      { key: "pr", label: "Radius", min: 0.3, max: 1.3, step: 0.01, value: 1, show: function (v) { return "r = " + num(v); } }, PLAY
+    ],
+    coefficients: [{ key: "cn", label: "Coefficient", type: "choice", value: "1", options: [["0", "c₀"], ["1", "c₁"], ["2", "c₂"], ["3", "c₃"]] }, PLAY],
+    laurent: [
+      { key: "ls", label: "Shape", type: "choice", value: "star", options: [["star", "Star"], ["square", "Square"], ["heart", "Heart"]] },
+      { key: "lK", label: "Frequencies", min: 1, max: 40, step: 1, value: 8, show: function (v) { return "|n| ≤ " + v + " (" + (2 * v + 1) + " rods)"; } }, PLAY
+    ],
+    "real-series": [
+      { key: "rw", label: "Wave", type: "choice", value: "square", options: [["square", "Square"], ["saw", "Sawtooth"]] },
+      { key: "rN", label: "Rods", min: 1, max: 25, step: 1, value: 4, show: function (v) { return "N = " + v; } }, PLAY
+    ]
+  };
+  FO.box = { l: 12, r: 12, t: 12, b: 12 };
+
+  specs.fourier = {
+    alt: "Figures for Fourier series: the Taylor series of a complex function as a chain of arrows, the polar form as rods of fixed length rotating at whole-number speeds, extracting a coefficient by unwinding, a closed curve drawn by rods turning both ways, and square and sawtooth waves as the shadow of a rod chain.",
+    story: true,
+    box: FO.box,
+    controls: function (s) { return FO.controls[s.ch] || []; },
+    init: function (s, thumb) {
+      s.ch = thumb ? "laurent" : "taylor";
+      for (var c in FO.controls) FO.controls[c].forEach(function (o) { s[o.key] = o.value; });
+      s.z = [0.55, 0.6]; s.t = thumb ? 1.7 : 0; s.cnSeen = s.cn;
+      if (thumb) { s.ls = "heart"; s.lK = 10; }
+    },
+    select: function (s, slug) {
+      if (!slug || slug === s.ch || !FO.controls[slug]) return false;
+      s.ch = slug; s.t = 0;
+      return true;
+    },
+    render: function (s, p) { return this[s.ch](s, p); },
+    animating: function (s) { return s.ch !== "taylor" && s.play === "on"; },
+    step: function (s, dt) {
+      var per = s.ch === "coefficients" ? 4 * Math.PI : 2 * Math.PI;
+      s.t += dt * (s.ch === "laurent" ? 0.5 : 0.8);
+      if (s.t > per) s.t -= per;
+    },
+    drag: function (s, pt, phase) {
+      var sc = this.sc;
+      if (!sc || s.ch !== "taylor") return false;
+      if (phase === "start") return Math.abs(pt.x - sc.x(s.z[0])) + Math.abs(pt.y - sc.y(s.z[1])) < 30;
+      var z = [sc.ix(pt.x), sc.iy(pt.y)], m = FO.abs(z);
+      s.z = m > 1.5 ? [z[0] * 1.5 / m, z[1] * 1.5 / m] : z;
+    },
+    describe: byBlock({
+      taylor: "Each blue rod is one term <i>a<sub>n</sub>z<sup>n</sup></i> of the Taylor series, laid head to tail from 0. Brown dot: the point <i>z</i> (drag it). Brown ring: the true value <i>f</i>(<i>z</i>). Dashed: the unit circle |<i>z</i>| = 1, the boundary of convergence for 1/(1 − <i>z</i>).",
+      polar: "Top left: <i>z</i> = <i>re</i><sup><i>i</i>θ</sup> going around a circle of radius <i>r</i>. Main: the terms <i>a<sub>n</sub>r<sup>n</sup>e<sup>inθ</sup></i> as rods of fixed length; rod <i>n</i> turns <i>n</i> times while <i>z</i> turns once. Gray: the closed curve their tip <i>f</i>(<i>z</i>) traces.",
+      coefficients: "The rods of <i>g</i>(θ)<i>e</i><sup>−<i>in</i>θ</sup>: multiplying by <i>e</i><sup>−<i>in</i>θ</sup> stops rod <i>n</i> (brown, drawn first) and the others keep turning. Gray: the curve the tip traces. Brown dot: the average of the tip so far, which lands on the end of the brown rod, <i>c<sub>n</sub></i>, after every full turn.",
+      laurent: "A closed curve (dashed) drawn by rods <i>c<sub>n</sub>e<sup>inθ</sup></i> with |<i>n</i>| ≤ <i>K</i>. Blue rods have <i>n</i> &gt; 0 and turn counterclockwise; brown rods have <i>n</i> &lt; 0 and turn clockwise. Gray: the partial sum <i>S<sub>K</sub></i>(θ) for one full turn.",
+      "real-series": "Left: rods <i>b<sub>n</sub>e<sup>inθ</sup></i> of a one-sided (Taylor) series. Right: the height of their tip, Im = Σ <i>b<sub>n</sub></i> sin <i>n</i>θ, plotted against θ. Dashed: the wave being approximated; blue: the partial sum with <i>N</i> rods."
+    }),
+
+    taylor: function (s, p) {
+      var sc = this.sc = scale([-2.3, 3.9], [-1.5, 2.55], FO.box), g = p.g(null, true), exp = s.tf === "exp", z = s.z, N = s.tN, vs = [], t = [1, 0], i;
+      for (i = 0; i < N; i++) { vs.push(t); t = FO.mul(t, z); if (exp) t = [t[0] / (i + 1), t[1] / (i + 1)]; }
+      var fz = exp ? FO.cis(Math.exp(z[0]), z[1]) : (function () { var d = (1 - z[0]) * (1 - z[0]) + z[1] * z[1]; return [(1 - z[0]) / d, z[1] / d]; })();
+      p.line(g, sc.x(-2.3), sc.y(0), sc.x(3.9), sc.y(0), "axisline");
+      p.line(g, sc.x(0), sc.y(-1.5), sc.x(0), sc.y(2.55), "axisline");
+      p.circle(g, sc.x(0), sc.y(0), sc.sx, "curve thin c-muted dash");
+      var pts = FO.chain(p, g, sc, vs, function () { return "c-accent"; }), tip = pts[N];
+      p.circle(g, sc.x(fz[0]), sc.y(fz[1]), 8, "hollow c-warm");
+      p.circle(g, sc.x(tip[0]), sc.y(tip[1]), 4.5, "dot c-accent");
+      p.circle(g, sc.x(z[0]), sc.y(z[1]), 6.5, "dot c-warm"); p.circle(g, sc.x(z[0]), sc.y(z[1]), 16, "hitc");
+      var names = exp ? ["1", "z", "z^2/2!", "z^3/3!"] : ["1", "z", "z^2", "z^3"];
+      for (i = 0; i < Math.min(N, 4); i++) {
+        var a = pts[i], b = pts[i + 1], L = FO.abs(vs[i]) * sc.sx;
+        if (L < 34) continue;
+        var nx = -(b[1] - a[1]) / FO.abs(vs[i]), ny = (b[0] - a[0]) / FO.abs(vs[i]);
+        p.label("ta-r" + s.tf + i, names[i], sc.x((a[0] + b[0]) / 2) + nx * 12, sc.y((a[1] + b[1]) / 2) - ny * 12, nx > 0.3 ? "e" : nx < -0.3 ? "w" : ny > 0 ? "n" : "s");
+      }
+      p.label("ta-z", "z", sc.x(z[0]) + 8, sc.y(z[1]) + 6, "se");
+      p.label("ta-f" + s.tf, exp ? "f(z) = e^z = \\sum_{n \\ge 0} \\frac{z^n}{n!}" : "f(z) = \\frac{1}{1 - z} = \\sum_{n \\ge 0} z^n \\quad (|z| < 1)", 16, 14, "se");
+      p.label("ta-a", "a_n = \\frac{f^{(n)}(0)}{n!}", 16, 66, "se");
+      var err = FO.abs([tip[0] - fz[0], tip[1] - fz[1]]), mz = FO.abs(z);
+      return "<i>z</i> = " + FO.str(z) + " (|<i>z</i>| = " + num(mz) + ") &nbsp;·&nbsp; sum of " + N + " rods " + FO.str(tip) + " vs <i>f</i>(<i>z</i>) = " + FO.str(fz) + " (error " + num(err, 4) + ") &nbsp;·&nbsp; " +
+        (exp ? "rods shrink like |<i>z</i>|<sup><i>n</i></sup>/<i>n</i>!, so the chain converges for every <i>z</i>" : mz < 1 ? "rods shrink like |<i>z</i>|<sup><i>n</i></sup>: the chain converges, slowly near the circle" : "|<i>z</i>| ≥ 1: the rods never shrink and the chain diverges");
+    },
+
+    polar: function (s, p) {
+      var a = FO.polys[s.pp], r = s.pr, th = s.t, sc = scale([-9, 5.1], [-4.6, 4.6], FO.box), g = p.g(null, true), i, n;
+      var term = function (n, t) { return FO.cis(a[n] * Math.pow(r, n), n * t); }, ns = [];
+      for (n = 0; n < a.length; n++) if (a[n]) ns.push(n);
+      var tr = [];
+      for (i = 0; i <= 360; i++) { var t = 2 * Math.PI * i / 360, q = [0, 0]; ns.forEach(function (n) { var v = term(n, t); q[0] += v[0]; q[1] += v[1]; }); tr.push([sc.x(q[0]), sc.y(q[1])]); }
+      p.line(g, sc.x(-4.6), sc.y(0), sc.x(5.1), sc.y(0), "axisline");
+      p.line(g, sc.x(0), sc.y(-4.6), sc.x(0), sc.y(4.6), "axisline");
+      p.poly(g, tr, "curve thin c-muted");
+      var vs = ns.map(function (n) { return term(n, th); }), pts = FO.chain(p, g, sc, vs, function (k) { return k ? "c-warm" : "c-accent"; }), tip = pts[vs.length];
+      p.circle(g, sc.x(tip[0]), sc.y(tip[1]), 6, "dot");
+      ns.forEach(function (n, k) {
+        var m = [(pts[k][0] + pts[k + 1][0]) / 2, (pts[k][1] + pts[k + 1][1]) / 2], A = a[n] === 1 ? "" : a[n];
+        p.label("po-r" + s.pp + n, A + "r" + (n > 1 ? "^" + n : "") + "e^{" + (n > 1 ? n : "") + "i\\theta}", sc.x(m[0]) + 8, sc.y(m[1]) - 8, "ne");
+      });
+      // the z-plane inset
+      var ix = 100, iy = 112, u = 52, gi = p.g(null);
+      p.rect(gi, ix - 80, iy - 80, 160, 160, "inset");
+      p.line(gi, ix - 74, iy, ix + 74, iy, "axisline"); p.line(gi, ix, iy - 74, ix, iy + 74, "axisline");
+      p.circle(gi, ix, iy, u, "curve thin c-muted dash");
+      p.circle(gi, ix, iy, u * r, "curve thin");
+      p.line(gi, ix, iy, ix + u * r * Math.cos(th), iy - u * r * Math.sin(th), "curve c-accent");
+      p.circle(gi, ix + u * r * Math.cos(th), iy - u * r * Math.sin(th), 5, "dot c-accent");
+      p.label("po-z", "z = re^{i\\theta}", ix, iy + 84, "s");
+      p.label("po-f" + s.pp, FO.ptex[s.pp], 16, 255, "se");
+      p.label("po-s", "f(re^{i\\theta}) = \\sum_n a_n r^n e^{in\\theta}", 16, 290, "se");
+      var lens = ns.map(function (n) { return "rod " + n + ": length " + (a[n] === 1 ? "" : a[n]) + "<i>r</i>" + (n > 1 ? "<sup>" + n + "</sup>" : "") + " = " + num(a[n] * Math.pow(r, n)) + ", speed " + n; }).join("; ");
+      return "θ = " + num(th) + " &nbsp;·&nbsp; " + lens + " &nbsp;·&nbsp; tip <i>f</i>(<i>z</i>) = " + FO.str(tip) + " &nbsp;·&nbsp; lower <i>r</i>: the faster rods shrink first (<i>r<sup>n</sup></i>)";
+    },
+
+    coefficients: function (s, p) {
+      if (s.cn !== s.cnSeen) { s.cnSeen = s.cn; s.t = 0; }
+      var n = parseInt(s.cn, 10), C = FO.gc, th = s.t, sc = scale([-6.6, 7.5], [-4.6, 4.6], FO.box), g = p.g(null, true), i, k;
+      var order = [n]; for (k = 0; k < C.length; k++) if (k !== n) order.push(k);
+      var at = function (t) { return order.map(function (k) { return FO.mul(C[k], FO.cis(1, (k - n) * t)); }); };
+      var tr = [];
+      for (i = 0; i <= 360; i++) { var q = [0, 0]; at(2 * Math.PI * i / 360).forEach(function (v) { q[0] += v[0]; q[1] += v[1]; }); tr.push([sc.x(q[0]), sc.y(q[1])]); }
+      // running mean of the tip over [0, θ]: c_n + Σ_{k≠n} c_k (e^{i(k−n)θ} − 1) / (i(k−n)θ)
+      var T = Math.max(th, 1e-6), mean = C[n].slice();
+      for (k = 0; k < C.length; k++) if (k !== n) { var d = (k - n) * T, w = [Math.sin(d) / d, (1 - Math.cos(d)) / d], v = FO.mul(C[k], w); mean[0] += v[0]; mean[1] += v[1]; }
+      p.line(g, sc.x(-4.6), sc.y(0), sc.x(7.5), sc.y(0), "axisline");
+      p.line(g, sc.x(0), sc.y(-4.6), sc.x(0), sc.y(4.6), "axisline");
+      p.poly(g, tr, "curve thin c-muted");
+      var pts = FO.chain(p, g, sc, at(th), function (j) { return j ? "c-accent" : "c-warm"; }), tip = pts[order.length];
+      p.circle(g, sc.x(tip[0]), sc.y(tip[1]), 5, "dot");
+      p.circle(g, sc.x(mean[0]), sc.y(mean[1]), 7, "dot c-warm");
+      p.label("co-c" + n, "c_" + n, sc.x(C[n][0] / 2) + 6, sc.y(C[n][1] / 2) + 6, "se");
+      p.label("co-m", "\\text{mean}", sc.x(mean[0]) - 10, sc.y(mean[1]) - 6, "nw");
+      p.label("co-g", "g(\\theta) = \\sum_{k \\ge 0} c_k e^{ik\\theta}", 16, 14, "se");
+      p.label("co-u" + n, "g(\\theta)\\,e^{-i" + n + "\\theta} = \\sum_k c_k e^{i(k - " + n + ")\\theta}", 16, 52, "se");
+      p.label("co-f", "c_n = \\frac{1}{2\\pi}\\int_0^{2\\pi} g(\\theta)\\, e^{-in\\theta}\\, d\\theta", 16, 96, "se");
+      return "θ = " + num(th) + " (" + num(th / (2 * Math.PI), 2) + " turns) &nbsp;·&nbsp; mean of the tip over [0, θ] = " + FO.str(mean) + " &nbsp;·&nbsp; <i>c</i><sub>" + n + "</sub> = " + FO.str(C[n]) +
+        " &nbsp;·&nbsp; rod <i>k</i> now turns at speed <i>k</i> − " + n + ", and every whole turn averages it to 0";
+    },
+
+    laurent: function (s, p) {
+      var S = FO.shape(s.ls), K = s.lK, th = s.t, sc = scale([-7.05, 7.05], [-4.6, 4.6], this.box), g = p.g(null, true), ns = FO.freqs(K), i, E2 = 0;
+      if (!S.curves[K]) {
+        var cv = [];
+        for (i = 0; i <= 400; i++) { var t = 2 * Math.PI * i / 400, q = [0, 0]; ns.forEach(function (n) { var v = FO.mul(S.c[n], FO.cis(1, n * t)); q[0] += v[0]; q[1] += v[1]; }); cv.push(q); }
+        S.curves[K] = cv;
+      }
+      p.poly(g, S.z.map(function (q) { return [sc.x(q[0]), sc.y(q[1])]; }), "curve thin c-muted dash", true);
+      p.poly(g, S.curves[K].map(function (q) { return [sc.x(q[0]), sc.y(q[1])]; }), "curve thin c-muted");
+      var vs = ns.map(function (n) { return FO.mul(S.c[n], FO.cis(1, n * th)); });
+      var pts = FO.chain(p, g, sc, vs, function (j) { var n = ns[j]; return (Math.abs(n) > 3 ? "thin " : "") + (n > 0 ? "c-accent" : n < 0 ? "c-warm" : "c-muted"); }), tip = pts[vs.length];
+      p.circle(g, sc.x(tip[0]), sc.y(tip[1]), 5.5, "dot");
+      ns.forEach(function (n) { E2 += S.c[n][0] * S.c[n][0] + S.c[n][1] * S.c[n][1]; });
+      p.label("la-s", "g(\\theta) \\approx S_K(\\theta) = \\sum_{|n| \\le K} c_n e^{in\\theta}", 16, 14, "se");
+      p.label("la-p", "\\text{blue: } n > 0, \\text{ counterclockwise}", 16, 330, "se");
+      p.label("la-n", "\\text{brown: } n < 0, \\text{ clockwise}", 16, 358, "se");
+      var rel = Math.sqrt(Math.max(S.E - E2, 0) / S.E);
+      var live = ns.filter(function (n) { return FO.abs(S.c[n]) > 2e-3; }).sort(function (x, y) { return Math.abs(x) - Math.abs(y) || y - x; }).map(function (n) { return num(n, 0); });
+      return (2 * K + 1) + " rods, |<i>n</i>| ≤ " + K + "; nonzero ones: <i>n</i> = " + live.join(", ") +
+        " &nbsp;·&nbsp; relative error ‖<i>g</i> − <i>S<sub>K</sub></i>‖ / ‖<i>g</i>‖ = √(Σ<sub>|<i>n</i>|&gt;<i>K</i></sub> |<i>c<sub>n</sub></i>|² / Σ |<i>c<sub>n</sub></i>|²) = " + num(100 * rel, 2) + "% (Parseval)";
+    },
+
+    "real-series": function (s, p) {
+      var sq = s.rw === "square", N = s.rN, th = s.t, u = sq ? 62 : 38, cy = 215, wh = FO.px(150, cy, u), g = p.g(null, true), i, ns = [], bs = [];
+      for (i = 1; ns.length < N; i++) { if (sq && i % 2 === 0) continue; ns.push(i); bs.push(sq ? 4 / (Math.PI * i) : 2 * (i % 2 ? 1 : -1) / i); }
+      var Sx = function (t) { var y = 0; for (var k = 0; k < N; k++) y += bs[k] * Math.sin(ns[k] * t); return y; };
+      var gx0 = 300, gx1 = 585, GX = function (t) { return gx0 + (gx1 - gx0) * t / (2 * Math.PI); }, GY = function (y) { return cy - y * u; };
+      var gg = p.g(null);
+      p.line(gg, gx0, cy, gx1 + 6, cy, "axisline");
+      p.line(gg, gx0, GY(sq ? 1.6 : 3.8), gx0, GY(sq ? -1.6 : -3.8), "axisline");
+      [[Math.PI, "π"], [2 * Math.PI, ""]].forEach(function (q) { p.line(gg, GX(q[0]), cy, GX(q[0]), cy + 6, "tick"); p.text(gg, GX(q[0]), cy + 22, q[1]); });
+      if (sq) { p.poly(gg, [[GX(0), GY(1)], [GX(Math.PI), GY(1)], [GX(Math.PI), GY(-1)], [GX(2 * Math.PI), GY(-1)]], "curve thin c-muted dash"); }
+      else { p.poly(gg, [[GX(0), GY(0)], [GX(Math.PI), GY(Math.PI)], [GX(Math.PI), GY(-Math.PI)], [GX(2 * Math.PI), GY(0)]], "curve thin c-muted dash"); }
+      var cv = [], mx = -Infinity;
+      for (i = 0; i <= 600; i++) { var t = 2 * Math.PI * i / 600, y = Sx(t); cv.push([GX(t), GY(y)]); }
+      for (i = 1; i < 3000; i++) mx = Math.max(mx, Sx(Math.PI * i / 3000));
+      p.poly(gg, cv, "curve c-accent");
+      var vs = ns.map(function (n, k) { return FO.cis(bs[k], n * th); }), pts = FO.chain(p, g, wh, vs, function (k) { return (k > 2 ? "thin " : "") + "c-accent"; }), tip = pts[N];
+      p.line(g, wh.x(tip[0]), wh.y(tip[1]), GX(th), GY(tip[1]), "curve thin c-warm dash");
+      p.circle(g, wh.x(tip[0]), wh.y(tip[1]), 5.5, "dot c-warm");
+      p.circle(gg, GX(th), GY(tip[1]), 5.5, "dot c-warm");
+      p.label("rs-f" + s.rw, sq ? "\\frac{4}{\\pi}\\sum_{n\\ \\text{odd}} \\frac{\\sin n\\theta}{n} = \\operatorname{Im}\\, \\frac{4}{\\pi}\\sum_{n\\ \\text{odd}} \\frac{e^{in\\theta}}{n} = \\operatorname{Im}\\, \\frac{2}{\\pi}\\log\\frac{1 + z}{1 - z}"
+        : "2\\sum_{n \\ge 1} \\frac{(-1)^{n+1}\\sin n\\theta}{n} = \\operatorname{Im}\\, 2\\sum_{n \\ge 1} \\frac{(-1)^{n+1} e^{in\\theta}}{n} = \\operatorname{Im}\\, 2\\log(1 + z)", 16, 14, "se");
+      p.label("rs-t", "\\theta", gx1 + 4, cy + 6, "sw");
+      var lim = sq ? 1 : Math.PI, jump = sq ? 2 : 2 * Math.PI;
+      return "θ = " + num(th) + ", height of the tip = <i>S<sub>N</sub></i>(θ) = " + num(tip[1], 3) + " &nbsp;·&nbsp; peak of <i>S<sub>N</sub></i> = " + num(mx, 3) + " vs " + (sq ? "1" : "π") + ": overshoot " + num(100 * (mx - lim) / jump, 1) +
+        "% of the jump (Gibbs: tends to 8.9%, never to 0) &nbsp;·&nbsp; <i>z</i> = <i>e</i><sup><i>i</i>θ</sup> on the unit circle";
+    }
+  };
+
   window.Figures = { specs: specs, mount: mount };
 })();

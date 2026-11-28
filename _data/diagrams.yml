@@ -1,6 +1,12 @@
 # One entry per diagram, in home-page order: newest first.
 # Add a new diagram at the top of this list.
 # Blocks live in _posts/<id>/ (or set `diagram: <id>` in a block's front matter).
+- id: fourier
+  title: From Taylor series to Fourier series
+  labels: [Calculus, Complex Analysis]
+  figure: fourier
+  description: "Write a complex Taylor series in polar form and each term becomes a rod of fixed length turning at a whole-number speed. On the unit circle that is a Fourier series: coefficients by unwinding, negative frequencies for any closed curve, and real waves as the shadow of a rod chain."
+
 - id: euler-lagrange
   title: Euler–Lagrange equation
   labels: [Calculus, Optimization, Physics]
