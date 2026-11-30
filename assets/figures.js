@@ -3602,7 +3602,10 @@
       { key: "ss", label: "Divide by √dₖ", type: "choice", value: "off", options: [["off", "No"], ["on", "Yes"]] }
     ],
     "multi-head": [{ key: "mh", label: "Heads", type: "choice", value: "4", options: [["1", "h = 1"], ["2", "h = 2"], ["4", "h = 4"]] }],
-    ffn: [{ key: "fx", label: "Input", min: -3, max: 3, step: 0.05, value: 1, show: function (v) { return "x = " + num(v); } }],
+    ffn: [
+      { key: "fv", label: "View", type: "choice", value: "ffn", options: [["ffn", "FFN"], ["approx", "GELU approximations"]] },
+      { key: "fx", label: "Input", min: -3, max: 3, step: 0.05, value: 1, show: function (v) { return "x = " + num(v); } }
+    ],
     perplexity: [{ key: "pp", label: "Model", type: "choice", value: "better", options: [["weak", "Weak"], ["better", "Better"], ["strong", "Strong"]] }]
   };
   // Made-up P(w_i | w_<i) for "the cat sat on a mat" under three models.
@@ -3612,7 +3615,10 @@
     alt: "Figures for one transformer layer: the layer as a diagram of tokens, multi-head attention, concatenation, a linear map, a feed-forward network and residual connections; an attention weight matrix with toy 2-D embeddings; outputs as mixtures of inputs; the spread of dot products with and without the square-root scale; several attention heads; and the GELU feed-forward network.",
     story: true,
     box: { l: 12, r: 12, t: 12, b: 12 },
-    controls: function (s) { return TF.controls[s.ch] || []; },
+    controls: function (s) {
+      var list = TF.controls[s.ch] || [];
+      return s.ch === "ffn" && s.fv === "approx" ? list.filter(function (c) { return c.key !== "fx"; }) : list;
+    },
     init: function (s) {
       s.ch = "layer";
       for (var c in TF.controls) TF.controls[c].forEach(function (o) { s[o.key] = o.value; });
@@ -3629,7 +3635,10 @@
       projections: "Bottom: n inputs. Top: n outputs; each is a stack of the inputs' colors, in proportion to its weights.",
       scaling: "Top: histogram of q · k for 4000 random pairs, with the normal curve of the same variance (blue). Bottom: softmax of the first 8 scores.",
       "multi-head": "Each heat map is one head's weight matrix (rows: queries, columns: keys). Below: one token's head outputs, side by side, then W<sup>O</sup>.",
-      ffn: "Left: GELU (blue) and ReLU (dashed brown). Right: the FFN on one token, d → 4d → d, with the residual arc (brown).",
+      ffn: function (s) {
+        return s.fv === "approx" ? "Errors Φ(<i>x</i>) − approximation. Blue: σ(λ<i>x</i>). Brown: the tanh form, magnified 50×. Solid: constants chosen to make the largest error smallest; dashed: constants from matching Taylor terms." :
+          "Left: GELU (blue) and ReLU (dashed brown). Right: the FFN on one token, d → 4d → d, with the residual arc (brown).";
+      },
       perplexity: "Left: bars are the probability the model gave each true word, with −log <i>P</i> above; the dashed line is their geometric mean. Right: perplexity = e<sup><i>L</i></sup> against the average log loss <i>L</i>."
     }),
 
@@ -3814,6 +3823,7 @@
 
     // GELU(H W_1) W_2 on each token, plus the residual.
     ffn: function (s, p) {
+      if (s.fv === "approx") return this.geluApprox(s, p);
       var g = p.g(null), gf = p.g("ffn"), X = function (t) { return 30 + (t + 3) * 41.6; }, Y = function (v) { return 330 - v * 88; }, i, j;
       p.line(g, X(-3), Y(0), X(3), Y(0), "axisline");
       p.line(g, X(0), Y(-0.4), X(0), Y(3), "axisline");
@@ -3843,6 +3853,35 @@
       p.label("ff-out", "\\cdot\\, W_2 \\ (d)", 560, 274, "s");
       return "GELU(" + num(x) + ") = " + num(TF.gelu(x), 3) + ", ReLU(" + num(x) + ") = " + num(Math.max(0, x), 3) +
         " &nbsp;·&nbsp; the same FFN runs on every token alone: no token sees another here";
+    },
+
+    // Errors of the two elementary approximations of Φ, minimax vs Taylor constants.
+    geluApprox: function (s, p) {
+      var g = p.g(null), a = Math.sqrt(2 / Math.PI), sig = function (t) { return 1 / (1 + Math.exp(-t)); };
+      var Phi = function (x) { return 0.5 * (1 + TF.erf(x / Math.SQRT2)); };
+      var X = function (x) { return 310 + x * 45; }, Y = function (e) { return 200 - e * 7500; }, i;
+      var cs = [
+        [function (x) { return sig(1.702 * x); }, 1, "curve c-accent", "\\sigma(1.702\\,x)"],
+        [function (x) { return sig(1.5958 * x); }, 1, "curve thin c-accent dash", "\\sigma(1.596\\,x)"],
+        [function (x) { return 0.5 * (1 + Math.tanh(a * (x + 0.044715 * x * x * x))); }, 50, "curve c-warm", "\\tanh,\\ 0.044715\\ (\\times 50)"],
+        [function (x) { return 0.5 * (1 + Math.tanh(a * (x + 0.04554 * x * x * x))); }, 50, "curve thin c-warm dash", "\\tanh,\\ 0.04554\\ (\\times 50)"]
+      ];
+      p.line(g, X(-6), Y(0), X(6), Y(0), "axisline");
+      p.line(g, X(0), Y(0.022), X(0), Y(-0.022), "axisline");
+      [-6, -3, 3, 6].forEach(function (x) { p.text(g, X(x), Y(0) + 20, String(x).replace("-", "−")); });
+      [0.01, -0.01].forEach(function (e) { p.line(g, X(0) - 5, Y(e), X(0), Y(e), "tick"); p.text(g, X(0) - 8, Y(e) + 5, num(e, 2), "end"); });
+      cs.forEach(function (c, k) {
+        var pts = [], best = 0, bx = 0;
+        for (i = 0; i <= 600; i++) {
+          var x = -6 + i / 50, e = (Phi(x) - c[0](x)) * c[1];
+          pts.push([X(x), Y(e)]);
+          if (x > 0 && Math.abs(e) > best) { best = Math.abs(e); bx = x; }
+        }
+        p.poly(g, pts, c[2]);
+        var ex = (Phi(bx) - c[0](bx)) * c[1];
+        p.label("ga-" + k, c[3], X(bx) + 8, Y(ex) + (ex > 0 ? -4 : 4), (ex > 0 ? "n" : "s") + "e");
+      });
+      return "largest error |Φ − approximation|: σ(1.702<i>x</i>) 0.0095 vs σ(1.596<i>x</i>) 0.0177 &nbsp;·&nbsp; tanh with 0.044715: 0.00018 vs 0.04554: 0.00031";
     },
 
     // Perplexity = e^{average log loss} = 1 / geometric mean of P(w_i | w_<i).
