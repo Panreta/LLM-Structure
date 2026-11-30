@@ -22,9 +22,7 @@ $$\log(\text{Perplexity}) = -\frac{1}{n}\sum_{i=1}^n \log P(w_i \mid w_{<i})$$
 
 The second equality is the chain rule: $$P(w_1 \ldots w_n) = \prod_i P(w_i \mid w_{<i})$$.
 
-**In practice.** The chart below (from OpenAI) tracks base-model log-perplexity, i.e. average log loss, over time:
-
-![Base model log-perplexity of OpenAI models, 2022 to 2026, falling from about 0.99 to about 0.76](assets/img/log-perplexity.png)
+**In practice.** OpenAI's chart of base-model log-perplexity (average log loss) over time: [Perplexity and intelligence →](https://openai.com/index/perplexity-and-intelligence/)
 
 - Lower is better. From about $$0.99$$ (GPT-3.5) to about $$0.76$$ (GPT-6.2 Astra): perplexity $$e^{0.99} \approx 2.7$$ down to $$e^{0.76} \approx 2.1$$.
 - These numbers depend on the test text and the tokenizer, so only compare points within one chart.
