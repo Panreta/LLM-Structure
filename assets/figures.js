@@ -3515,5 +3515,332 @@
     }
   };
 
+  // One transformer layer: attention, the √d_k scale, multi-head, FFN.
+  var TF = { cache: {} };
+  TF.toks = ["the", "cat", "sat", "on", "a", "mat"];
+  // Made-up 2-D embeddings, one per token.
+  TF.X = [[0.3, -1.2], [1.5, 0.7], [-1.3, 0.9], [-0.5, -1.0], [0.6, -1.1], [1.2, 1.0]];
+  TF.hue = [215, 28, 145, 285, 55, 345];
+  TF.col = function (j, a) { return "hsl(" + TF.hue[j] + " 62% 58%" + (a != null ? " / " + a : "") + ")"; };
+  TF.dot = function (a, b) { var s = 0; for (var i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+  TF.xW = function (x, W) { return [x[0] * W[0][0] + x[1] * W[1][0], x[0] * W[0][1] + x[1] * W[1][1]]; };
+  TF.scores = function (Q, K, s) { return Q.map(function (q) { return K.map(function (k) { return TF.dot(q, k) / s; }); }); };
+  // A = softmax(S + M) row by row; with the mask, entries j > i get weight 0.
+  TF.attn = function (S, mask) {
+    return S.map(function (row, i) {
+      var m = -Infinity, z = 0;
+      row.forEach(function (v, j) { if (!(mask && j > i) && v > m) m = v; });
+      var e = row.map(function (v, j) { if (mask && j > i) return 0; var t = Math.exp(v - m); z += t; return t; });
+      return e.map(function (v) { return v / z; });
+    });
+  };
+  TF.erf = function (x) {
+    var t = 1 / (1 + 0.3275911 * Math.abs(x)), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+    return x >= 0 ? y : -y;
+  };
+  TF.gelu = function (x) { return 0.5 * x * (1 + TF.erf(x / Math.SQRT2)); };
+  TF.txt = function (p, g, x, y, s, size, anchor, fill) {
+    if (p.thumb) return null;
+    var t = mk("text", { x: x, y: y, "class": "tick-text", "text-anchor": anchor || "middle" }, g);
+    t.style.fontSize = size + "px";
+    if (fill) t.style.fill = fill;
+    t.textContent = s;
+    return t;
+  };
+  TF.box = function (p, g, x, y, w, h, fill, rx) {
+    var r = p.rect(g, x, y, w, h, null);
+    r.style.fill = fill;
+    r.style.stroke = "var(--rule)";
+    r.style.strokeWidth = "1.2";
+    if (rx) r.setAttribute("rx", rx);
+    return r;
+  };
+  // A T×T weight matrix as cells of size c at (x0, y0); masked cells stay blank.
+  TF.heat = function (p, g, A, x0, y0, c, o) {
+    o = o || {};
+    var T = A.length, base = o.color || "var(--focus)";
+    for (var i = 0; i < T; i++) for (var j = 0; j < T; j++) {
+      var masked = o.mask && j > i, r = p.rect(g, x0 + j * c, y0 + i * c, c - 1, c - 1, null);
+      r.style.fill = masked ? "var(--paper)" : "color-mix(in srgb, " + base + " " + Math.round(A[i][j] * 92) + "%, var(--surface))";
+      r.style.stroke = "color-mix(in srgb, var(--ink) 14%, transparent)";
+      if (o.nums) TF.txt(p, g, x0 + j * c + c / 2 - 0.5, y0 + i * c + c / 2 + 4, masked ? "·" : num(A[i][j], 2), 12, "middle", masked ? "var(--muted)" : A[i][j] > 0.55 ? "var(--surface)" : "var(--ink)");
+    }
+    if (o.row != null) p.rect(g, x0 - 2, y0 + o.row * c - 2, T * c + 3, c + 3, "curve thin c-accent");
+  };
+  // q · k for 4000 pairs of random vectors in R^{d_k} with N(0, 1) entries.
+  TF.samples = function (dk) {
+    if (TF.cache[dk]) return TF.cache[dk];
+    var rnd = HD.rng(11 + dk), out = [], n, i;
+    for (n = 0; n < 4000; n++) { var s = 0; for (i = 0; i < dk; i++) s += rnd() * rnd(); out.push(s); }
+    return (TF.cache[dk] = out);
+  };
+  // Made-up head patterns for the multi-head block (scores before softmax).
+  TF.heads = [
+    { name: "guess: previous word", S: function (i, j) { return j === Math.max(i - 1, 0) ? 4 : 0; } },
+    { name: "guess: itself", S: function (i, j) { return i === j ? 4 : 0; } },
+    { name: "guess: first word", S: function (i, j) { return j === 0 ? 4 : 0; } },
+    { name: "guess: spread out", S: function () { return 0; } }
+  ];
+  TF.headHue = [215, 28, 145, 285];
+
+  var TFTOK = TF.toks.map(function (w, i) { return [String(i), w]; });
+  var TFMASK = { label: "Causal mask", type: "choice", value: "on", options: [["on", "On"], ["off", "Off"]] };
+  TF.controls = {
+    layer: [{ key: "lt", label: "Follow token", type: "choice", value: "2", options: TFTOK.slice(0, 4) }],
+    attention: [
+      { key: "aq", label: "Query token", type: "choice", value: "5", options: TFTOK },
+      { key: "as", label: "Scale", min: 0.25, max: 4, step: 0.05, value: 1.5, show: function (v) { return "s = " + num(v); } },
+      { key: "am", label: TFMASK.label, type: "choice", value: "on", options: TFMASK.options }
+    ],
+    projections: [
+      { key: "pw", label: "Weights", type: "choice", value: "same", options: [["same", "W = I (Q = K = V = X)"], ["learned", "Made-up W"]] },
+      { key: "pq", label: "Output token", type: "choice", value: "5", options: TFTOK },
+      { key: "pm", label: TFMASK.label, type: "choice", value: "on", options: TFMASK.options }
+    ],
+    scaling: [
+      { key: "sk", label: "Dimension", min: 0, max: 9, step: 1, value: 6, show: function (v) { return "dₖ = " + Math.pow(2, v); } },
+      { key: "ss", label: "Divide by √dₖ", type: "choice", value: "off", options: [["off", "No"], ["on", "Yes"]] }
+    ],
+    "multi-head": [{ key: "mh", label: "Heads", type: "choice", value: "4", options: [["1", "h = 1"], ["2", "h = 2"], ["4", "h = 4"]] }],
+    ffn: [{ key: "fx", label: "Input", min: -3, max: 3, step: 0.05, value: 1, show: function (v) { return "x = " + num(v); } }]
+  };
+
+  specs.transformer = {
+    alt: "Figures for one transformer layer: the layer as a diagram of tokens, multi-head attention, concatenation, a linear map, a feed-forward network and residual connections; an attention weight matrix with toy 2-D embeddings; outputs as mixtures of inputs; the spread of dot products with and without the square-root scale; several attention heads; and the GELU feed-forward network.",
+    story: true,
+    box: { l: 12, r: 12, t: 12, b: 12 },
+    controls: function (s) { return TF.controls[s.ch] || []; },
+    init: function (s) {
+      s.ch = "layer";
+      for (var c in TF.controls) TF.controls[c].forEach(function (o) { s[o.key] = o.value; });
+    },
+    select: function (s, slug) {
+      if (!slug || slug === s.ch || !TF.controls[slug]) return false;
+      s.ch = slug;
+      return true;
+    },
+    render: function (s, p) { return this[s.ch](s, p); },
+    describe: byBlock({
+      layer: "One layer, bottom to top. Columns are tokens. The brown arcs are the residual connections (drawn for the first token only).",
+      attention: "Left: made-up 2-D embeddings (arrows); the brown dot is the output, a weighted average of them. Right: the weight matrix, one row per query.",
+      projections: "Bottom: n inputs. Top: n outputs; each is a stack of the inputs' colors, in proportion to its weights.",
+      scaling: "Top: histogram of q · k for 4000 random pairs, with the normal curve of the same variance (blue). Bottom: softmax of the first 8 scores.",
+      "multi-head": "Each heat map is one head's weight matrix (rows: queries, columns: keys). Below: one token's head outputs, side by side, then W<sup>O</sup>.",
+      ffn: "Left: GELU (blue) and ReLU (dashed brown). Right: the FFN on one token, d → 4d → d, with the residual arc (brown)."
+    }),
+
+    // The layer as in the classic drawing: tokens → heads → concat → W^O → H → FFN → X.
+    layer: function (s, p) {
+      var xs = [70, 160, 250, 340], L = +s.lt, g = p.g(null), j, k;
+      var ga = p.g("attention"), gm = p.g("multi-head"), gf = p.g("ffn");
+      // inputs (+ position) and token words
+      xs.forEach(function (x, j) {
+        TF.box(p, g, x - 11, 332, 22, 40, TF.col(j));
+        var w = [];
+        TF.box(p, g, x + 17, 336, 14, 32, "var(--surface)");
+        for (k = 0; k <= 16; k++) w.push([x + 24 + 5 * Math.sin(k / 16 * 5 + j), 337 + k * 1.9]);
+        p.poly(g, w, "curve thin c-muted");
+        TF.txt(p, g, x + 12, 357, "+", 13);
+        TF.txt(p, g, x, 392, TF.toks[j], 15);
+      });
+      // three stacked attention heads
+      TF.box(p, ga, 64, 256, 330, 40, "color-mix(in srgb, var(--core) 60%, var(--surface))", 8);
+      TF.box(p, ga, 52, 264, 330, 40, "color-mix(in srgb, var(--core) 80%, var(--surface))", 8);
+      TF.box(p, ga, 40, 272, 330, 40, "var(--core)", 8);
+      TF.txt(p, ga, 205, 297, "multi-head attention (with mask M)", 15);
+      // which tokens feed token L: j ≤ L (the mask hides j > L)
+      xs.forEach(function (x, j) { p.line(g, x, 332, 205, 312, "curve thin " + (j <= L ? "c-accent" : "c-muted dash")); });
+      xs.forEach(function (x, j) {
+        p.line(g, 205, 272, x, 252, "curve thin " + (j === L ? "c-accent" : "c-muted"));
+        for (k = 0; k < 3; k++) TF.box(p, gm, x - 11, 222 + k * 10, 22, 10, "hsl(" + TF.headHue[k] + " 62% " + (j === L ? 58 : 80) + "%)");
+        p.line(g, x, 222, x, 214, "curve thin c-muted");
+        TF.box(p, g, x - 22, 196, 44, 18, "var(--surface)", 3);
+        TF.txt(p, g, x, 209, "linear", 11);
+        p.line(g, x, 196, x, 182, "curve thin c-muted");
+        TF.box(p, g, x - 11, 140, 22, 42, "color-mix(in srgb, " + TF.col(j) + " 55%, var(--surface))");
+        p.line(g, x, 140, x, 128, "curve thin c-muted");
+        p.poly(gf, [[x - 26, 117], [x - 16, 106], [x + 16, 106], [x + 26, 117], [x + 16, 128], [x - 16, 128]], "fill c-warm", true);
+        p.poly(gf, [[x - 26, 117], [x - 16, 106], [x + 16, 106], [x + 26, 117], [x + 16, 128], [x - 16, 128]], "curve thin", true);
+        p.line(g, x, 106, x, 90, "curve thin c-muted");
+        TF.box(p, g, x - 11, 48, 22, 42, "color-mix(in srgb, " + TF.col(j) + " 35%, var(--surface))");
+      });
+      // residual arcs for the first token
+      var gr = p.g(null);
+      p.path(gr, "M59 352 C 22 352, 22 161, 55 161", "curve thin c-warm");
+      p.path(gr, "M59 161 C 26 161, 26 69, 55 69", "curve thin c-warm");
+      p.poly(gr, [[59, 161], [51, 157], [51, 165]], "head c-warm", true);
+      p.poly(gr, [[59, 69], [51, 65], [51, 73]], "head c-warm", true);
+      TF.txt(p, gr, 18, 256, "+", 16, "middle", "var(--warm)");
+      TF.txt(p, gr, 22, 115, "+", 16, "middle", "var(--warm)");
+      // what each row is
+      p.label("ly-x", "X \\in \\mathbb{R}^{T \\times d}", 400, 352, "e");
+      p.label("ly-h", "\\mathrm{head}_1, \\dots, \\mathrm{head}_h", 402, 280, "e", "attention");
+      p.label("ly-c", "[\\mathrm{head}_1, \\dots, \\mathrm{head}_h]", 400, 237, "e", "multi-head");
+      p.label("ly-o", "\\times W^O", 400, 205, "e");
+      p.label("ly-H", "H = X + [\\dots] W^O", 400, 161, "e");
+      p.label("ly-f", "\\mathrm{GELU}(H W_1) W_2", 400, 117, "e", "ffn");
+      p.label("ly-n", "X \\leftarrow H + \\mathrm{FFN}(H)", 400, 69, "e");
+      var seen = TF.toks.slice(0, L + 1).map(function (w) { return "“" + w + "”"; }).join(", ");
+      return "Token “" + TF.toks[L] + "” reads from " + seen + (L < 3 ? " &nbsp;·&nbsp; later tokens are hidden by the mask (dashed)" : "");
+    },
+
+    // Q = K = V = X with made-up 2-D embeddings.
+    attention: function (s, p) {
+      var X = TF.X, i = +s.aq, mask = s.am === "on", A = TF.attn(TF.scores(X, X, s.as), mask), sc = FO.px(150, 205, 72), g = p.g(null), j;
+      var out = [0, 0];
+      for (j = 0; j < 6; j++) { out[0] += A[i][j] * X[j][0]; out[1] += A[i][j] * X[j][1]; }
+      p.line(g, 16, sc.y(0), 284, sc.y(0), "axisline");
+      p.line(g, sc.x(0), 62, sc.x(0), 350, "axisline");
+      for (j = 0; j < 6; j++) if (A[i][j] > 0.004) {
+        var ln = p.line(g, sc.x(out[0]), sc.y(out[1]), sc.x(X[j][0]), sc.y(X[j][1]), "curve c-warm");
+        ln.style.strokeWidth = (0.6 + 9 * A[i][j]).toFixed(1);
+        ln.style.strokeOpacity = "0.45";
+      }
+      for (j = 0; j < 6; j++) {
+        var v = X[j];
+        p.arrow(g, sc.x(0), sc.y(0), sc.x(v[0]), sc.y(v[1]), j === i ? "c-accent" : mask && j > i ? "c-muted dash" : "c-muted");
+        p.label("at-t" + j, "\\text{" + TF.toks[j] + "}", sc.x(v[0]) + (v[0] >= 0 ? 6 : -6), sc.y(v[1]) + (v[1] >= 0 ? -6 : 6), (v[1] >= 0 ? "n" : "s") + (v[0] >= 0 ? "e" : "w"));
+      }
+      p.circle(g, sc.x(out[0]), sc.y(out[1]), 6.5, "dot c-warm");
+      p.label("at-out", "\\text{out}_i = \\textstyle\\sum_j A_{ij} v_j", 150, 372, "c");
+      var x0 = 334, y0 = 64, c = 38;
+      TF.heat(p, g, A, x0, y0, c, { mask: mask, nums: true, row: i });
+      for (j = 0; j < 6; j++) {
+        TF.txt(p, g, x0 + j * c + c / 2, y0 - 8, TF.toks[j], 13);
+        TF.txt(p, g, x0 - 6, y0 + j * c + c / 2 + 4, TF.toks[j], 13, "end");
+      }
+      p.label("at-A", "A = \\mathrm{softmax}(QK^\\top / s + M)", 448, 26, "c");
+      p.label("at-q", "Q = K = V = X", 448, 316, "s");
+      return "query “" + TF.toks[i] + "”: weights " + A[i].map(function (a, j) { return mask && j > i ? "0" : num(a, 2); }).join(", ") + " (sum 1)" +
+        " &nbsp;·&nbsp; small <i>s</i>: the output jumps to the best match; large <i>s</i>: it moves to the plain average";
+    },
+
+    // n sausages in, n sausages out.
+    projections: function (s, p) {
+      var X = TF.X, n = 6, i = +s.pq, mask = s.pm === "on", I = [[1, 0], [0, 1]], learned = s.pw === "learned";
+      var WQ = learned ? [[0, 1], [-1, 0]] : I, WK = learned ? [[1.2, 0], [0, 0.6]] : I;
+      var A = TF.attn(TF.scores(X.map(function (x) { return TF.xW(x, WQ); }), X.map(function (x) { return TF.xW(x, WK); }), Math.SQRT2), mask);
+      var cx = function (j) { return 80 + j * 88; }, g = p.g(null), j, k, Hh = 140, yb = 186;
+      for (j = 0; j < n; j++) if (A[i][j] > 0.004) {
+        var ln = p.line(g, cx(j), 300, cx(i), yb, null);
+        ln.style.stroke = TF.col(j);
+        ln.style.strokeWidth = (0.8 + 12 * A[i][j]).toFixed(1);
+        ln.style.strokeOpacity = "0.8";
+        TF.txt(p, g, cx(j), 292, num(A[i][j], 2), 12);
+      }
+      for (k = 0; k < n; k++) {
+        var y = yb;
+        for (j = 0; j < n; j++) {
+          var h = A[k][j] * Hh;
+          if (h > 0.2) { var r = p.rect(g, cx(k) - 18, y - h, 36, h, null); r.style.fill = TF.col(j); }
+          y -= h;
+        }
+        p.rect(g, cx(k) - 18, yb - Hh, 36, Hh, k === i ? "curve c-accent" : "curve thin");
+        TF.box(p, g, cx(k) - 18, 300, 36, 60, TF.col(k));
+        TF.txt(p, g, cx(k), 382, TF.toks[k], 15);
+      }
+      TF.txt(p, g, 30, 120, "out", 14);
+      TF.txt(p, g, 30, 335, "in", 14);
+      p.label("pj-out", "\\text{out}_i = \\textstyle\\sum_j A_{ij}\\, (x_j W^V)", 300, 24, "c");
+      return "output “" + TF.toks[i] + "” takes " + A[i].map(function (a, j) { return a > 0.005 ? num(100 * a, 0) + "% " + TF.toks[j] : null; }).filter(Boolean).join(", ") +
+        (learned ? " &nbsp;·&nbsp; the made-up <i>W<sup>Q</sup></i>, <i>W<sup>K</sup></i> change who looks at whom" : "");
+    },
+
+    // Var(q · k) = d_k; dividing by √d_k brings it back to 1.
+    scaling: function (s, p) {
+      var dk = Math.pow(2, s.sk), on = s.ss === "on", f = on ? 1 / Math.sqrt(dk) : 1, raw = TF.samples(dk), g = p.g(null), i, k;
+      var v = raw.map(function (x) { return x * f; }), X = function (t) { return 310 + t * 11.25; }, Y = function (d) { return 205 - d * 420; };
+      var bins = [], out = 0, m2 = 0;
+      for (k = 0; k < 48; k++) bins.push(0);
+      v.forEach(function (x) { m2 += x * x; var b = Math.floor(x + 24); if (b >= 0 && b < 48) bins[b]++; else out++; });
+      for (k = 0; k < 48; k++) {
+        var d = Math.min(bins[k] / v.length, 0.42);
+        if (d > 0) p.rect(g, X(k - 24), Y(d), 11.25, Y(0) - Y(d), "bar");
+      }
+      var sd = on ? 1 : Math.sqrt(dk), cv = [];
+      for (i = 0; i <= 480; i++) { var t = -24 + i / 10; cv.push([X(t), Math.max(Y(ND.phi(t, 0, sd)), 30)]); }
+      p.poly(g, cv, "curve c-accent");
+      p.line(g, 40, Y(0), 580, Y(0), "axisline");
+      [-20, -10, 0, 10, 20].forEach(function (t) { p.line(g, X(t), Y(0), X(t), Y(0) + 5, "tick"); p.text(g, X(t), Y(0) + 20, String(t).replace("-", "−")); });
+      var lx = Math.min(sd * 1.3, 17);
+      p.label("sc-n" + on, on ? "\\mathcal{N}(0, 1)" : "\\mathcal{N}(0, d_k)", X(lx) + 6, Math.max(Y(ND.phi(lx, 0, sd)), 30) - 4, "ne");
+      p.label("sc-x" + on, on ? "q \\cdot k / \\sqrt{d_k}" : "q \\cdot k", 580, Y(0) - 6, "nw");
+      // softmax of the first 8 scores
+      var sc8 = v.slice(0, 8), mx = Math.max.apply(null, sc8), z = 0, w = sc8.map(function (x) { var e = Math.exp(x - mx); z += e; return e; });
+      w = w.map(function (e) { return e / z; });
+      var top = Math.max.apply(null, w);
+      w.forEach(function (a, k) {
+        var x = 130 + k * 48, h = a * 112;
+        p.rect(g, x - 15, 385 - h, 30, Math.max(h, 0.5), "bar");
+        TF.txt(p, g, x, 379 - h, num(a, 2), 12);
+      });
+      p.line(g, 100, 385, 490, 385, "axisline");
+      p.label("sc-sm", "\\mathrm{softmax}\\text{ of 8 scores}", 40, 244, "e");
+      return "<i>d<sub>k</sub></i> = " + dk + ": sample variance " + num(m2 / v.length, 1) + " (theory " + (on ? "1" : dk) + ")" +
+        (out ? ", " + num(100 * out / v.length, 0) + "% off the chart" : "") +
+        " &nbsp;·&nbsp; largest weight " + num(top, 2) + ", so its gradient factor <i>p</i>(1 − <i>p</i>) = " + num(top * (1 - top), 3);
+    },
+
+    // h heads of size d/h, side by side, then W^O.
+    "multi-head": function (s, p) {
+      var h = +s.mh, d = 8, g = p.g(null), gm = p.g("multi-head"), k, i, j;
+      var c = Math.min(28, Math.floor((560 - (h - 1) * 24) / (6 * h))), mw = 6 * c, x0 = 300 - (h * mw + (h - 1) * 24) / 2, y0 = 52;
+      for (k = 0; k < h; k++) {
+        var S = [], hd = h === 1 ? null : TF.heads[k];
+        for (i = 0; i < 6; i++) { S.push([]); for (j = 0; j < 6; j++) S[i].push(hd ? hd.S(i, j) : TF.dot(TF.X[i], TF.X[j])); }
+        var xk = x0 + k * (mw + 24), hue = TF.headHue[k];
+        TF.heat(p, gm, TF.attn(S, true), xk, y0, c, { mask: true, color: "hsl(" + hue + " 62% 48%)" });
+        TF.txt(p, g, xk + mw / 2, y0 - 10, "head " + (k + 1), 14);
+        TF.txt(p, g, xk + mw / 2, y0 + mw + 20, hd ? hd.name : "Q = K = V = X", 13, "middle", "var(--muted)");
+      }
+      var cw = 26, ys = 304;
+      for (i = 0; i < d; i++) {
+        var hk = Math.floor(i / (d / h));
+        TF.box(p, gm, 40 + i * cw, ys, cw, 26, "hsl(" + TF.headHue[hk] + " 62% 70%)");
+        TF.box(p, g, 352 + i * cw, ys, cw, 26, "var(--layer)");
+      }
+      for (k = 1; k < h; k++) { var bx = 40 + k * (d / h) * cw; p.line(g, bx, ys - 4, bx, ys + 30, "curve"); }
+      p.arrow(g, 262, ys + 13, 338, ys + 13, "c-muted");
+      p.label("mh-c", "[\\mathrm{head}_1, \\dots, \\mathrm{head}_h]", 144, ys - 6, "n");
+      p.label("mh-o", "\\times W^O", 300, ys + 4, "n");
+      p.label("mh-d", "\\in \\mathbb{R}^{d}", 456, ys - 6, "n");
+      p.label("mh-k" + h, "d_k = d/h = " + d / h, 144, ys + 34, "s");
+      return h + (h === 1 ? " head" : " heads") + " of size <i>d<sub>k</sub></i> = " + d + "/" + h + " = " + d / h + "; side by side they fill <i>d</i> = " + d + " &nbsp;·&nbsp; <b>the head patterns are made up</b>, to show that heads can differ";
+    },
+
+    // GELU(H W_1) W_2 on each token, plus the residual.
+    ffn: function (s, p) {
+      var g = p.g(null), gf = p.g("ffn"), X = function (t) { return 30 + (t + 3) * 41.6; }, Y = function (v) { return 330 - v * 88; }, i, j;
+      p.line(g, X(-3), Y(0), X(3), Y(0), "axisline");
+      p.line(g, X(0), Y(-0.4), X(0), Y(3), "axisline");
+      var cg = [], cr = [];
+      for (i = 0; i <= 120; i++) { var t = -3 + i / 20; cg.push([X(t), Y(TF.gelu(t))]); cr.push([X(t), Y(Math.max(0, t))]); }
+      p.poly(gf, cr, "curve c-warm dash");
+      p.poly(gf, cg, "curve c-accent");
+      var x = s.fx;
+      p.circle(g, X(x), Y(Math.max(0, x)), 5, "dot c-warm");
+      p.circle(g, X(x), Y(TF.gelu(x)), 5, "dot c-accent");
+      p.label("ff-g", "\\mathrm{GELU}(x) = x\\,\\Phi(x)", 36, 40, "se");
+      p.label("ff-r", "\\mathrm{ReLU}(x) = \\max(0, x)", 36, 68, "se");
+      // one token: d → 4d → d
+      var a = [], b = [], o = [];
+      for (i = 0; i < 4; i++) { a.push([350, 156 + i * 34]); o.push([560, 156 + i * 34]); }
+      for (i = 0; i < 16; i++) b.push([455, 100 + i * 14.6]);
+      a.forEach(function (u) { b.forEach(function (v) { p.line(g, u[0], u[1], v[0], v[1], "ring"); }); });
+      o.forEach(function (u) { b.forEach(function (v) { p.line(g, u[0], u[1], v[0], v[1], "ring"); }); });
+      b.forEach(function (v) { p.circle(gf, v[0], v[1], 4.5, "dot c-accent"); });
+      a.forEach(function (v) { p.circle(g, v[0], v[1], 6, "dot"); });
+      o.forEach(function (v) { p.circle(g, v[0], v[1], 6, "dot"); });
+      p.path(g, "M350 146 C 350 40, 560 40, 560 140", "curve thin c-warm");
+      p.poly(g, [[560, 147], [555, 137], [565, 137]], "head c-warm", true);
+      p.label("ff-res", "+\\,H", 455, 66, "n");
+      p.label("ff-in", "H \\ (d)", 350, 274, "s");
+      p.label("ff-mid", "\\mathrm{GELU}(H W_1)\\ (4d)", 455, 340, "s");
+      p.label("ff-out", "\\cdot\\, W_2 \\ (d)", 560, 274, "s");
+      return "GELU(" + num(x) + ") = " + num(TF.gelu(x), 3) + ", ReLU(" + num(x) + ") = " + num(Math.max(0, x), 3) +
+        " &nbsp;·&nbsp; the same FFN runs on every token alone: no token sees another here";
+    }
+  };
+
   window.Figures = { specs: specs, mount: mount };
 })();

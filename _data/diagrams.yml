@@ -1,6 +1,12 @@
 # One entry per diagram, in home-page order: newest first.
 # Add a new diagram at the top of this list.
 # Blocks live in _posts/<id>/ (or set `diagram: <id>` in a block's front matter).
+- id: transformer
+  title: One transformer layer
+  labels: [Large Language Model, Linear Algebra, Probability]
+  figure: transformer
+  description: "Tokens in, tokens out: each token takes a weighted mix of the others (attention), several heads do this in parallel, a small network then works on each token alone, and residuals add every change back. Plus why the scores are divided by √dₖ."
+
 - id: fourier
   title: From Taylor series to Fourier series
   labels: [Calculus, Complex Analysis]
