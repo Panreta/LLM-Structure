@@ -3602,8 +3602,11 @@
       { key: "ss", label: "Divide by √dₖ", type: "choice", value: "off", options: [["off", "No"], ["on", "Yes"]] }
     ],
     "multi-head": [{ key: "mh", label: "Heads", type: "choice", value: "4", options: [["1", "h = 1"], ["2", "h = 2"], ["4", "h = 4"]] }],
-    ffn: [{ key: "fx", label: "Input", min: -3, max: 3, step: 0.05, value: 1, show: function (v) { return "x = " + num(v); } }]
+    ffn: [{ key: "fx", label: "Input", min: -3, max: 3, step: 0.05, value: 1, show: function (v) { return "x = " + num(v); } }],
+    perplexity: [{ key: "pp", label: "Model", type: "choice", value: "better", options: [["weak", "Weak"], ["better", "Better"], ["strong", "Strong"]] }]
   };
+  // Made-up P(w_i | w_<i) for "the cat sat on a mat" under three models.
+  TF.probs = { weak: [0.05, 0.02, 0.1, 0.2, 0.3, 0.05], better: [0.2, 0.15, 0.4, 0.6, 0.5, 0.3], strong: [0.6, 0.5, 0.8, 0.9, 0.85, 0.7] };
 
   specs.transformer = {
     alt: "Figures for one transformer layer: the layer as a diagram of tokens, multi-head attention, concatenation, a linear map, a feed-forward network and residual connections; an attention weight matrix with toy 2-D embeddings; outputs as mixtures of inputs; the spread of dot products with and without the square-root scale; several attention heads; and the GELU feed-forward network.",
@@ -3626,7 +3629,8 @@
       projections: "Bottom: n inputs. Top: n outputs; each is a stack of the inputs' colors, in proportion to its weights.",
       scaling: "Top: histogram of q · k for 4000 random pairs, with the normal curve of the same variance (blue). Bottom: softmax of the first 8 scores.",
       "multi-head": "Each heat map is one head's weight matrix (rows: queries, columns: keys). Below: one token's head outputs, side by side, then W<sup>O</sup>.",
-      ffn: "Left: GELU (blue) and ReLU (dashed brown). Right: the FFN on one token, d → 4d → d, with the residual arc (brown)."
+      ffn: "Left: GELU (blue) and ReLU (dashed brown). Right: the FFN on one token, d → 4d → d, with the residual arc (brown).",
+      perplexity: "Left: bars are the probability the model gave each true word, with −log <i>P</i> above; the dashed line is their geometric mean. Right: perplexity = e<sup><i>L</i></sup> against the average log loss <i>L</i>."
     }),
 
     // The layer as in the classic drawing: tokens → heads → concat → W^O → H → FFN → X.
@@ -3839,6 +3843,38 @@
       p.label("ff-out", "\\cdot\\, W_2 \\ (d)", 560, 274, "s");
       return "GELU(" + num(x) + ") = " + num(TF.gelu(x), 3) + ", ReLU(" + num(x) + ") = " + num(Math.max(0, x), 3) +
         " &nbsp;·&nbsp; the same FFN runs on every token alone: no token sees another here";
+    },
+
+    // Perplexity = e^{average log loss} = 1 / geometric mean of P(w_i | w_<i).
+    perplexity: function (s, p) {
+      var P = TF.probs[s.pp], n = P.length, g = p.g(null), i, L = 0;
+      P.forEach(function (q) { L -= Math.log(q) / n; });
+      var ppl = Math.exp(L), gm = 1 / ppl, Yb = function (q) { return 340 - q * 260; };
+      p.line(g, 30, 340, 300, 340, "axisline");
+      P.forEach(function (q, i) {
+        var x = 62 + i * 44;
+        p.rect(g, x - 15, Yb(q), 30, 340 - Yb(q), "bar");
+        TF.txt(p, g, x, Yb(q) - 6, num(-Math.log(q), 2), 12);
+        TF.txt(p, g, x, 362, TF.toks[i], 14);
+      });
+      p.line(g, 30, Yb(gm), 300, Yb(gm), "curve thin c-warm dash");
+      p.label("pp-gm", "(\textstyle\prod_i P)^{1/n} = 1/\text{PPL}", 300, Yb(gm) - 4, "nw");
+      p.label("pp-p", "P(w_i \mid w_{<i})", 34, 54, "se");
+      // right: PPL = e^L for L in [0, 3]
+      var X = function (l) { return 340 + l * 80; }, Y = function (v) { return 340 - (v - 1) * 14; }, cv = [];
+      for (i = 0; i <= 60; i++) cv.push([X(i / 20), Y(Math.exp(i / 20))]);
+      p.line(g, X(0), 340, X(3) + 8, 340, "axisline");
+      p.line(g, X(0), 340, X(0), 50, "axisline");
+      p.poly(g, cv, "curve c-accent");
+      p.line(g, X(L), 340, X(L), Y(ppl), "curve thin c-muted dash");
+      p.line(g, X(0), Y(ppl), X(L), Y(ppl), "curve thin c-muted dash");
+      p.circle(g, X(L), Y(ppl), 6, "dot c-warm");
+      [0, 1, 2, 3].forEach(function (l) { p.text(g, X(l), 360, String(l)); });
+      [1, 10, 20].forEach(function (v) { p.text(g, X(0) - 8, Y(v) + 5, String(v), "end"); });
+      p.label("pp-c", "\text{PPL} = e^{L}", X(2.6), Y(Math.exp(2.6)), "w");
+      p.label("pp-x", "L = -\tfrac1n \textstyle\sum \log P", X(3) + 8, 332, "nw");
+      return "average log loss <i>L</i> = " + num(L, 2) + " &nbsp;·&nbsp; perplexity = e<sup>" + num(L, 2) + "</sup> = " + num(ppl, 1) +
+        ": as unsure as picking among about " + Math.round(ppl) + " equally likely words";
     }
   };
 
