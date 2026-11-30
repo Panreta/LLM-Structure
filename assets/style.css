@@ -165,6 +165,8 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:"STIX Two Tex
 .notes p{margin:12px 0}
 .notes mjx-container[display="true"]{overflow-x:auto;overflow-y:hidden;max-width:100%}
 .notes code{font-size:.9em}
+.notes img{display:block;max-width:100%;height:auto;margin:8px 0;border-radius:8px}
+.notes .caption{margin-top:0;color:var(--muted);font-size:.9rem}
 .empty{color:var(--muted);margin:0}
 .edit-link{display:inline-block;margin-top:16px;font:600 .9rem system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--focus)}
 
