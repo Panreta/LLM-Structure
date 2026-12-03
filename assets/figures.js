@@ -3917,5 +3917,235 @@
     }
   };
 
+  // ---------- softmax temperature: one knob, from one-hot to uniform ----------
+  var TP = {
+    z: [2.0, 1.0, 0.1],
+    tie: [2.0, 2.0, 0.1],
+    // Made-up next-token logits. truth is the index of the correct answer.
+    known: { prompt: "The capital of Australia is …", words: ["Canberra", "Sydney", "Melbourne", "Perth", "Darwin"], z: [3.0, 2.2, 1.2, 0.2, 0.0], truth: 0 },
+    rare: { prompt: "Mira Okafor was born on …", words: ["3 Mar", "12 May", "21 Jul", "9 Oct", "30 Nov"], z: [0.9, 0.6, 0.45, 0.3, 0.2], truth: 2 }
+  };
+  // Softmax of z / T, with the max subtracted first (so tiny T does not overflow).
+  TP.sm = function (z, T) {
+    var m = Math.max.apply(null, z), s = 0, e = z.map(function (v) { var x = Math.exp((v - m) / T); s += x; return x; });
+    return e.map(function (x) { return x / s; });
+  };
+  TP.H = function (P) { var h = 0; P.forEach(function (q) { if (q > 0) h -= q * Math.log(q); }); return h; };
+  TP.T = function (v) { return Math.pow(10, v); };
+  TP.fmt = function (T) { return num(T, T < 0.995 ? 2 : T < 9.95 ? 1 : 0); };
+  TP.vec = function (P) { return "(" + P.map(function (q) { return num(q, 3); }).join(", ") + ")"; };
+  TP.top = function (P) { var k = 0; P.forEach(function (q, i) { if (q > P[k]) k = i; }); return k; };
+  // The slider moves log₁₀ T, so 0.05 to 100 fits on one track.
+  TP.temp = function (key, lo, hi, v) {
+    return { key: key, label: "Temperature", min: lo, max: hi, step: 0.01, value: v, show: function (x) { return "T = " + TP.fmt(TP.T(x)); } };
+  };
+  // A small seeded generator (mulberry32), so the draws are the same on every redraw.
+  TP.rand = function (seed) {
+    return function () {
+      seed = (seed + 0x6D2B79F5) | 0;
+      var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  // First i with p_1 + … + p_i > u.
+  TP.draw = function (P, u) { var c = 0; for (var i = 0; i < P.length; i++) { c += P[i]; if (u < c) return i; } return P.length - 1; };
+  // Bars: P[i] centred at x0 + i·dx on baseline y0, height P[i]·h, value above.
+  TP.bars = function (p, g, P, x0, dx, y0, h, fill, words, size) {
+    P.forEach(function (q, i) {
+      var x = x0 + i * dx;
+      TF.box(p, g, x - dx * 0.32, y0 - q * h, dx * 0.64, Math.max(q * h, 0.5), fill(i));
+      TF.txt(p, g, x, y0 - q * h - 6, num(q, 2), 12);
+      if (words) TF.txt(p, g, x, y0 + 18, words[i], size || 13);
+    });
+  };
+  // Axes for a plot against v = log₁₀ T in [a, b], values in [0, top].
+  TP.plot = function (p, g, a, b, x0, x1, y0, y1, top, Ts, ys) {
+    var X = function (v) { return x0 + (v - a) / (b - a) * (x1 - x0); }, Y = function (q) { return y0 - q / top * (y0 - y1); };
+    p.line(g, x0, y0, x1, y0, "axisline");
+    p.line(g, x0, y0, x0, y1, "axisline");
+    Ts.forEach(function (T) { var x = X(Math.log(T) / Math.LN10); p.line(g, x, y0, x, y0 + 5, "tick"); p.text(g, x, y0 + 20, String(T)); });
+    (ys || []).forEach(function (q) { p.line(g, x0 - 5, Y(q), x0, Y(q), "tick"); p.text(g, x0 - 8, Y(q) + 5, String(q), "end"); });
+    return { X: X, Y: Y };
+  };
+  TP.curve = function (p, g, pl, a, b, f, cls, color) {
+    var pts = [];
+    for (var i = 0; i <= 200; i++) { var v = a + (b - a) * i / 200; pts.push([pl.X(v), pl.Y(f(v))]); }
+    var e = p.poly(g, pts, cls);
+    if (color) e.style.stroke = color;
+    return e;
+  };
+  TP.dot = function (p, g, x, y, color) { var c = p.circle(g, x, y, 5, "dot"); c.style.fill = color; };
+  TP.controls = {
+    softmax: [TP.temp("tS", -1.3, 2, 0)],
+    hot: [TP.temp("tH", -1, 2, 0.5)],
+    cold: [
+      { key: "cz", label: "Logits", type: "choice", value: "one", options: [["one", "z = (2, 1, 0.1)"], ["tie", "z = (2, 2, 0.1)"]] },
+      TP.temp("tC", -1.3, 0.7, -0.3)
+    ],
+    entropy: [TP.temp("tE", -1.3, 2, 0)],
+    sampling: [TP.temp("sT", -1.3, 0.6, 0), { key: "seed", label: "Seed", min: 1, max: 20, step: 1, value: 1, show: function (v) { return "seed " + v; } }],
+    hallucination: [
+      { key: "hq", label: "Question", type: "choice", value: "known", options: [["known", "Known fact"], ["rare", "Rare fact"]] },
+      TP.temp("hT", -1.3, 0.6, 0),
+      { key: "hL", label: "Facts", min: 1, max: 30, step: 1, value: 10, show: function (v) { return "L = " + v; } },
+      { key: "ht", label: "Confidence target", min: 0.5, max: 0.95, step: 0.05, value: 0.75, show: function (v) { return "t = " + num(v); } }
+    ]
+  };
+
+  specs.temperature = {
+    alt: "Figures for softmax temperature: logits turned into probabilities at temperature T; the probabilities against T, flattening to 1/n when hot and sharpening to one-hot when cold; entropy rising from 0 to ln n; sampling next tokens; and the chance of a wrong answer against T for a known and a rare fact.",
+    story: true,
+    box: { l: 12, r: 12, t: 12, b: 12 },
+    controls: function (s) { return TP.controls[s.ch] || []; },
+    init: function (s) {
+      s.ch = "softmax";
+      for (var c in TP.controls) TP.controls[c].forEach(function (o) { s[o.key] = o.value; });
+    },
+    select: function (s, slug) {
+      if (!slug || slug === s.ch || !TP.controls[slug]) return false;
+      s.ch = slug;
+      return true;
+    },
+    render: function (s, p) { return this[s.ch](s, p); },
+    describe: byBlock({
+      softmax: "Left: the logits <i>z</i>. Right: the probabilities softmax(<i>z</i>/<i>T</i>); the dashed line is 1/<i>n</i>.",
+      hot: "Each token's probability against <i>T</i> (log scale). Dashed: the first-order formula for large <i>T</i>. All three meet at 1/<i>n</i>.",
+      cold: "Left: the terms e<sup>(<i>z<sub>j</sub></i> − <i>m</i>)/<i>T</i></sup>; the top one is always 1. Right: the probabilities, each term divided by their sum.",
+      entropy: "Entropy <i>H</i>(<i>T</i>) against <i>T</i> (log scale), with the table's six rows as dots. Bottom right: the distribution at the current <i>T</i>.",
+      sampling: "Left: <i>P</i>(next token) at temperature <i>T</i>. Right: 40 draws, each colored by its token; the same 40 random numbers are used at every <i>T</i>.",
+      hallucination: "Left: candidate answers at temperature <i>T</i>; blue is true, brown is false, dashed is the confidence target <i>t</i>. Right: chance of an error against <i>T</i>, for one answer (dashed) and for <i>L</i> facts this hard (solid)."
+    }),
+
+    // z → softmax(z / T).
+    softmax: function (s, p) {
+      var T = TP.T(s.tS), z = TP.z, P = TP.sm(z, T), g = p.g(null), gs = p.g("softmax"), i;
+      p.line(g, 40, 300, 250, 300, "axisline");
+      z.forEach(function (v, i) {
+        var x = 80 + i * 66;
+        TF.box(p, g, x - 20, 300 - v * 90, 40, v * 90, TF.col(i));
+        TF.txt(p, g, x, 292 - v * 90, num(v, 1), 12);
+        TF.txt(p, g, x, 320, "token " + (i + 1), 13);
+      });
+      p.line(g, 350, 300, 570, 300, "axisline");
+      p.line(g, 350, 300 - 220 / 3, 570, 300 - 220 / 3, "curve thin c-muted dash");
+      TP.bars(p, gs, P, 394, 66, 300, 220, TF.col);
+      for (i = 0; i < 3; i++) TF.txt(p, g, 394 + i * 66, 320, "token " + (i + 1), 13);
+      p.arrow(g, 262, 190, 338, 190, "c-muted");
+      p.label("sm-z", "\\text{logits } z_i", 145, 44, "c");
+      p.label("sm-p", "p_i = \\frac{e^{z_i/T}}{\\sum_j e^{z_j/T}}", 460, 40, "c", "softmax");
+      p.label("sm-T", "\\div T", 300, 186, "n");
+      p.label("sm-n", "1/n", 348, 300 - 220 / 3, "w");
+      return "<i>T</i> = " + TP.fmt(T) + ": <i>p</i> = " + TP.vec(P) + ", sum 1 &nbsp;·&nbsp; the order never changes, only the gaps";
+    },
+
+    // T → ∞: every p_i → 1/n, at rate (z_i − z̄)/(nT).
+    hot: function (s, p) {
+      var T = TP.T(s.tH), z = TP.z, n = 3, zb = (z[0] + z[1] + z[2]) / 3, g = p.g(null), gh = p.g("hot"), P = TP.sm(z, T);
+      var pl = TP.plot(p, g, -1, 2, 60, 570, 340, 40, 1, [0.1, 1, 10, 100], [0.5, 1]);
+      p.line(g, 60, pl.Y(1 / 3), 570, pl.Y(1 / 3), "curve thin c-muted dash");
+      z.forEach(function (zi, i) {
+        TP.curve(p, g, pl, -1, 2, function (v) { return TP.sm(z, TP.T(v))[i]; }, "curve", TF.col(i));
+        TP.curve(p, gh, pl, 0, 2, function (v) { return clamp(1 / n + (zi - zb) / (n * TP.T(v)), 0, 1); }, "curve thin dash", TF.col(i));
+      });
+      p.line(g, pl.X(s.tH), 340, pl.X(s.tH), 40, "curve thin c-muted");
+      P.forEach(function (q, i) { TP.dot(p, g, pl.X(s.tH), pl.Y(q), TF.col(i)); });
+      p.label("ht-1", "p_1(T)", pl.X(-0.6), pl.Y(TP.sm(z, TP.T(-0.6))[0]) - 6, "n");
+      p.label("ht-2", "p_2(T)", pl.X(-0.15), pl.Y(TP.sm(z, TP.T(-0.15))[1]) - 6, "nw");
+      p.label("ht-3", "p_3(T)", pl.X(1.85), pl.Y(1 / 3) + 8, "s");
+      p.label("ht-n", "1/n", 58, pl.Y(1 / 3), "w");
+      p.label("ht-a", "\\text{dashed: } \\tfrac1n + \\tfrac{z_i - \\bar z}{nT}", 566, 74, "w", "hot");
+      var gap = 0, lin = 0;
+      P.forEach(function (q, i) { if (Math.abs(q - 1 / n) > gap) { gap = Math.abs(q - 1 / n); lin = Math.abs(z[i] - zb) / (n * T); } });
+      return "<i>T</i> = " + TP.fmt(T) + ": <i>p</i> = " + TP.vec(P) + " &nbsp;·&nbsp; largest gap from 1/3: " + num(gap, 3) +
+        "; first-order guess |<i>z<sub>i</sub></i> − <i>z̄</i>|/(<i>nT</i>) = " + num(lin, 3);
+    },
+
+    // T → 0⁺: subtract the max; every other term e^{(z_j − m)/T} dies.
+    cold: function (s, p) {
+      var T = TP.T(s.tC), tie = s.cz === "tie", z = tie ? TP.tie : TP.z, m = Math.max.apply(null, z), g = p.g(null), gc = p.g("cold");
+      var e = z.map(function (v) { return Math.exp((v - m) / T); }), S = e[0] + e[1] + e[2], P = e.map(function (x) { return x / S; });
+      var words = ["j = 1", "j = 2", "j = 3"];
+      p.line(g, 40, 300, 260, 300, "axisline");
+      TP.bars(p, gc, e, 84, 66, 300, 200, TF.col, words);
+      TF.txt(p, g, 150, 350, "sum = " + num(S, 4), 14);
+      p.line(g, 350, 300, 570, 300, "axisline");
+      TP.bars(p, g, P, 394, 66, 300, 200, TF.col, words);
+      p.arrow(g, 268, 190, 338, 190, "c-muted");
+      p.label("cd-e", "e^{(z_j - m)/T}", 150, 54, "c", "cold");
+      p.label("cd-m", "m = \\max_j z_j", 150, 84, "c");
+      p.label("cd-p", "p_j = \\frac{e^{(z_j - m)/T}}{\\text{sum}}", 460, 50, "c");
+      return "<i>T</i> = " + TP.fmt(T) + ": terms " + TP.vec(e) + ", sum " + num(S, 4) + " &nbsp;·&nbsp; <i>p</i> = " + TP.vec(P) +
+        (tie ? " &nbsp;·&nbsp; a tie: the two top tokens share, each → 1/2" : " &nbsp;·&nbsp; the sum → 1, so <i>p</i><sub>1</sub> → 1");
+    },
+
+    // H(T) climbs from 0 to ln n.
+    entropy: function (s, p) {
+      var T = TP.T(s.tE), z = TP.z, P = TP.sm(z, T), H = TP.H(P), g = p.g(null), ge = p.g("entropy"), L3 = Math.log(3);
+      var pl = TP.plot(p, g, -1.3, 2, 60, 570, 340, 50, 1.2, [0.1, 1, 10, 100], [0.5, 1]);
+      p.line(g, 60, pl.Y(L3), 570, pl.Y(L3), "curve thin c-muted dash");
+      TP.curve(p, ge, pl, -1.3, 2, function (v) { return TP.H(TP.sm(z, TP.T(v))); }, "curve c-accent");
+      [0.1, 0.5, 1, 2, 10, 100].forEach(function (t) { p.circle(g, pl.X(Math.log(t) / Math.LN10), pl.Y(TP.H(TP.sm(z, t))), 4, "dot c-muted"); });
+      p.line(g, pl.X(s.tE), 340, pl.X(s.tE), 50, "curve thin c-muted");
+      TP.dot(p, g, pl.X(s.tE), pl.Y(H), "var(--warm)");
+      p.label("en-H", "H(T) = -\\textstyle\\sum_i p_i \\ln p_i", 74, 66, "se", "entropy");
+      p.label("en-l", "\\ln 3 \\approx 1.0986", 566, pl.Y(L3) - 4, "nw");
+      P.forEach(function (q, i) { TF.box(p, g, 452 + i * 34, 320 - q * 110, 24, Math.max(q * 110, 0.5), TF.col(i)); });
+      TF.txt(p, g, 493, 336, "p(T)", 12);
+      return "<i>T</i> = " + TP.fmt(T) + ": <i>p</i> = " + TP.vec(P) + ", <i>H</i> = " + num(H, 4) + " nats (max ln 3 ≈ 1.0986)";
+    },
+
+    // One next-token step, sampled 40 times.
+    sampling: function (s, p) {
+      var Q = TP.known, T = TP.T(s.sT), P = TP.sm(Q.z, T), r = TP.rand(s.seed * 7919), g = p.g(null), gs = p.g("sampling"), cnt = [0, 0, 0, 0, 0], k;
+      TF.txt(p, g, 20, 34, Q.prompt, 16, "start");
+      p.line(g, 20, 300, 302, 300, "axisline");
+      TP.bars(p, gs, P, 50, 56, 300, 200, TF.col, Q.words, 12);
+      p.label("sa-p", "P(\\text{next token})", 20, 56, "se");
+      for (k = 0; k < 40; k++) {
+        var j = TP.draw(P, r());
+        cnt[j]++;
+        TF.box(p, g, 340 + (k % 8) * 30, 60 + Math.floor(k / 8) * 30, 26, 26, TF.col(j), 3);
+      }
+      TF.txt(p, g, 459, 52, "40 draws", 13);
+      Q.words.forEach(function (w, i) {
+        TF.box(p, g, 340, 228 + i * 22, 14, 14, TF.col(i), 2);
+        TF.txt(p, g, 362, 240 + i * 22, w + " × " + cnt[i], 13, "start");
+      });
+      return "<i>T</i> = " + TP.fmt(T) + ": " + Q.words.map(function (w, i) { return cnt[i] ? w + " " + cnt[i] : null; }).filter(Boolean).join(", ") +
+        " (of 40) &nbsp;·&nbsp; as <i>T</i> → 0 every draw is “Canberra” (greedy decoding)";
+    },
+
+    // A wrong answer has probability 1 − p_c(T); L facts compound it.
+    hallucination: function (s, p) {
+      var Q = TP[s.hq], T = TP.T(s.hT), P = TP.sm(Q.z, T), c = Q.truth, L = s.hL, t = s.ht, k = TP.top(P), g = p.g(null), gh = p.g("hallucination");
+      var pc = function (v) { return TP.sm(Q.z, TP.T(v))[c]; };
+      TF.txt(p, g, 20, 34, Q.prompt, 16, "start");
+      p.line(g, 20, 290, 302, 290, "axisline");
+      TP.bars(p, gh, P, 50, 56, 290, 200, function (i) { return i === c ? "var(--focus)" : "var(--warm)"; }, Q.words, 12);
+      TF.txt(p, g, 50 + c * 56, 326, "true", 12, "middle", "var(--focus)");
+      p.line(g, 20, 290 - t * 200, 302, 290 - t * 200, "curve thin c-muted dash");
+      p.label("ha-t", "t", 304, 290 - t * 200, "e");
+      var sure = P[k] >= t;
+      TF.txt(p, g, 20, 368, sure ? "Confident: says “" + Q.words[k] + "”" + (k === c ? " (right)" : " (wrong)") : "Below t: says “I don't know”", 15, "start",
+        sure && k !== c ? "var(--warm)" : null);
+      // right: error rate against T
+      var pl = TP.plot(p, g, -1.3, 0.6, 372, 582, 290, 70, 1, [0.1, 0.3, 1, 3], [0.5, 1]);
+      TP.curve(p, g, pl, -1.3, 0.6, function (v) { return 1 - pc(v); }, "curve c-warm dash");
+      TP.curve(p, gh, pl, -1.3, 0.6, function (v) { return 1 - Math.pow(pc(v), L); }, "curve c-warm");
+      p.line(g, pl.X(s.hT), 290, pl.X(s.hT), 70, "curve thin c-muted");
+      TP.dot(p, g, pl.X(s.hT), pl.Y(1 - P[c]), "var(--warm)");
+      TP.dot(p, g, pl.X(s.hT), pl.Y(1 - Math.pow(P[c], L)), "var(--warm)");
+      p.label("ha-y", "\\Pr(\\text{error})", 476, 34, "c");
+      p.label("ha-L", "1 - p_c^{\\,L}", 580, pl.Y(1 - Math.pow(pc(0.6), L)) - 4, "nw", "hallucination");
+      p.label("ha-1", "1 - p_c", 580, pl.Y(1 - pc(0.6)) + 4, "sw");
+      p.label("ha-x", "T", 584, 296, "s");
+      var score = P[k] - (1 - P[k]) * t / (1 - t);
+      return "<i>p<sub>c</sub></i> = " + num(P[c], 3) + ": one answer wrong " + num(100 * (1 - P[c]), 1) + "%, " + L + " facts this hard: some error " +
+        num(100 * (1 - Math.pow(P[c], L)), 1) + "% &nbsp;·&nbsp; top answer “" + Q.words[k] + "” at " + num(P[k], 2) + (sure ? " ≥ " : " &lt; ") + "<i>t</i> = " + num(t) +
+        "; expected score for answering, by its own odds, " + signed(score) + " (abstaining: 0)";
+    }
+  };
+
   window.Figures = { specs: specs, mount: mount };
 })();

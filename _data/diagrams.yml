@@ -1,6 +1,12 @@
 # One entry per diagram, in home-page order: newest first.
 # Add a new diagram at the top of this list.
 # Blocks live in _posts/<id>/ (or set `diagram: <id>` in a block's front matter).
+- id: temperature
+  title: Softmax temperature
+  labels: [Large Language Model, Probability]
+  figure: temperature
+  description: "One knob on the softmax: divide the logits by T. Cold gives one-hot, hot gives uniform, and entropy climbs in between. Then how an LLM samples with it, and why hallucination is not just a temperature problem: rare facts, guessing, and calibration."
+
 - id: transformer
   title: One transformer layer
   labels: [Large Language Model, Linear Algebra, Probability]

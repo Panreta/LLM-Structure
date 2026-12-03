@@ -165,6 +165,10 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:"STIX Two Tex
 .notes p{margin:12px 0}
 .notes mjx-container[display="true"]{overflow-x:auto;overflow-y:hidden;max-width:100%}
 .notes code{font-size:.9em}
+.notes pre{overflow-x:auto;padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--ink) 6%,transparent);line-height:1.45}
+.notes pre code{font-size:.82rem}
+.notes table{display:block;overflow-x:auto;border-collapse:collapse;font-size:.9rem}
+.notes th,.notes td{padding:4px 8px;border-bottom:1px solid color-mix(in srgb,var(--ink) 16%,transparent);white-space:nowrap}
 .empty{color:var(--muted);margin:0}
 .edit-link{display:inline-block;margin-top:16px;font:600 .9rem system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--focus)}
 
