@@ -48,3 +48,20 @@ By default a diagram is drawn as a flow of blocks, like the transformer. A diagr
 The block files then describe the parts of the figure. Each figure tags parts of its drawing with block slugs: tapping a part opens that block's notes, and a row of chips under the figure lists every block. `kind`, `from` and `to` are ignored for figures. A figure spec with `story: true` (like `gradient-descent`) reads its blocks as numbered blocks instead: the chips become a table of contents, the details panel gets previous/next buttons, and opening a block redraws the figure for it. To draw a new kind of figure, add an entry to `specs` in `assets/figures.js`.
 
 A folder with no `diagrams.yml` entry still appears on the home page, titled from the folder name. A `diagrams.yml` entry with no folder appears as an empty diagram.
+
+## Tips for Math
+
+`tips.html` is a separate page of short math tricks. The pictures and PDFs it shows are copies in `assets/tips/`, with personal details cropped out. Each tip is one file in `_tips/`, for example `_tips/122-projection-onto-a-line-matrix.md`:
+
+```markdown
+---
+title: "Projection onto a line matrix"
+topic: "Linear algebra"
+order: 122
+type: image
+file: "assets/tips/122.png"
+note: "One sentence on what the tip shows."
+---
+```
+
+`type` is `image`, `pdf`, `notes` or `code`. Pictures and PDFs are shown from `file`. For `notes` and `code`, leave out `file` and write the content below the front matter.

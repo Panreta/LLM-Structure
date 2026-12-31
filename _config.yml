@@ -12,3 +12,8 @@ defaults:
       type: posts
     values:
       layout: null
+
+# Tips for Math (tips.html): one file per tip in _tips/, not a page of its own.
+collections:
+  tips:
+    output: false

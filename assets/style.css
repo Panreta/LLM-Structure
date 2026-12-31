@@ -179,3 +179,17 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:"STIX Two Tex
   .close{display:none}
 }
 @media (prefers-reduced-motion:reduce){.panel,.panel.open{transition:none}}
+
+/* Tips for Math page (tips.html, assets/tips.js) */
+.home-links{margin:14px 0 0}
+.tip-group{margin-top:28px}
+.tip-group-title{margin:0;font-size:1.3rem;font-weight:600}
+.tip-group .cards{margin-top:10px}
+.tip-group .card-title{font-size:1.15rem}
+.tip-body{margin-top:16px}
+.tip-figure{margin:0;padding:10px;border:1.5px solid color-mix(in srgb,var(--ink) 20%,transparent);border-radius:16px;background:#fff}
+.tip-figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+.tip-pdf{display:block;width:100%;height:80vh;height:80dvh;border:1.5px solid color-mix(in srgb,var(--ink) 20%,transparent);border-radius:16px;background:#fff}
+.tip-notes{margin-top:8px;max-width:72ch}
+a.story-step{display:inline-block;line-height:26px;max-width:48%;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tip-notes h1,.tip-notes h2{font-size:1.3rem;font-weight:600;line-height:1.25}
