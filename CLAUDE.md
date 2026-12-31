@@ -15,7 +15,7 @@ manager: the site is Markdown, YAML, one HTML shell and plain JavaScript.
 - `assets/latex-expr.js`: compiles a typed LaTeX/plain formula into a complex function of θ; used only by `fourier-lab.html`.
 - `fourier-lab.html`: standalone Fourier series lab page.
 - `assets/style.css`: shared styles.
-- `tips.html` + `assets/tips.js`: the separate "Tips for Math" page (linked from home, not a diagram). One file per tip in `_tips/` (front matter `title`, `topic`, `order`, `type` = image/pdf/notes/code, `file` = the original picture or PDF, copied to `assets/tips/<n>.<ext>` (personal details cropped out; the raw `Tips.for.math/` folder is not committed), `pages`, `note`, optional `source`); the body holds typed notes, e.g. transcribed TeXmacs `.tmu` files.
+- `tips.html` + `assets/tips.js`: the separate "Tips for Math" page (linked from home, not a diagram). One file per tip in `_tips/` (front matter `title`, `topic`, `order`, `type` = image/pdf/notes/code, `file` = the original picture or PDF, copied to `assets/tips/<n>.<ext>` (personal details cropped out; the raw `Tips.for.math/` folder is not committed), `pages`, `note`, optional `source`); the body is the tip itself, in English: Markdown + MathJax + inline SVG drawings (`<figure class="tip-fig">`); the original is only linked, never embedded.
 
 Vocabulary: each section of a diagram is a **block** (never "chapter" or "part").
 

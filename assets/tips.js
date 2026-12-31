@@ -25,6 +25,7 @@
       type: a.dataset.type || "",
       pages: parseInt(a.dataset.pages, 10) || 0,
       source: a.dataset.source || "",
+      edit: a.dataset.edit || "",
       title: text(a, ".t-title"),
       note: text(a, ".t-note"),
       body: a.querySelector(".t-body")
@@ -34,7 +35,6 @@
   var topics = [];
   tips.forEach(function (t) { if (topics.indexOf(t.topic) < 0) topics.push(t.topic); });
 
-  var TYPE = { image: "Picture", pdf: "PDF", notes: "Typed notes", code: "Code" };
   var baseTitle = document.title;
   var filter = "";
 
@@ -77,9 +77,6 @@
       list.forEach(function (t) {
         var a = el("a", "card");
         a.href = "#" + t.id;
-        var tags = el("div", "tags");
-        tags.appendChild(el("span", "tag", TYPE[t.type] || t.type));
-        a.appendChild(tags);
         a.appendChild(el("h3", "card-title", t.title));
         a.appendChild(el("p", "card-desc", t.note));
         cards.appendChild(a);
@@ -95,31 +92,14 @@
     var labels = $("#view-labels");
     labels.innerHTML = "";
     labels.appendChild(el("span", "tag", t.topic));
-    labels.appendChild(el("span", "tag", TYPE[t.type] || t.type));
     $("#view-title").textContent = t.title;
     $("#view-desc").textContent = t.note;
     document.title = t.title + " · " + baseTitle;
 
     var body = $("#tip-body");
     body.innerHTML = "";
-    var src = t.file ? href(t.file) : "";
 
-    if (t.type === "image") {
-      var fig = el("figure", "tip-figure");
-      var img = el("img");
-      img.src = src;
-      img.alt = t.title;
-      img.loading = "lazy";
-      fig.appendChild(img);
-      body.appendChild(fig);
-    } else if (t.type === "pdf") {
-      var frame = el("iframe", "tip-pdf");
-      frame.src = src;
-      frame.title = t.title;
-      body.appendChild(frame);
-    }
-
-    // Typed notes, or extra words for a picture or PDF.
+    // The tip itself: typed notes and drawings.
     if (t.body && t.body.textContent.trim()) {
       var notes = el("div", "notes tip-notes");
       notes.innerHTML = t.body.innerHTML;
@@ -128,15 +108,24 @@
 
     if (t.source) body.appendChild(el("p", "fig-hint", "Source: " + t.source));
 
+    var links = el("p", "tip-links");
     if (t.file) {
       var open = el("a", "edit-link", t.type === "pdf"
-        ? "Open the PDF" + (t.pages ? " (" + t.pages + (t.pages === 1 ? " page)" : " pages)") : "")
-        : "Open the original file");
-      open.href = src;
+        ? "Original PDF" + (t.pages ? " (" + t.pages + (t.pages === 1 ? " page)" : " pages)") : "")
+        : "Original picture");
+      open.href = href(t.file);
       open.target = "_blank";
       open.rel = "noopener";
-      body.appendChild(open);
+      links.appendChild(open);
     }
+    if (t.edit) {
+      var ed = el("a", "edit-link", "Edit this tip on GitHub");
+      ed.href = t.edit;
+      ed.target = "_blank";
+      ed.rel = "noopener";
+      links.appendChild(ed);
+    }
+    if (links.childNodes.length) body.appendChild(links);
 
     var nav = $("#tip-nav");
     nav.innerHTML = "";

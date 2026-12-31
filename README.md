@@ -64,4 +64,4 @@ note: "One sentence on what the tip shows."
 ---
 ```
 
-`type` is `image`, `pdf`, `notes` or `code`. Pictures and PDFs are shown from `file`. For `notes` and `code`, leave out `file` and write the content below the front matter.
+Write the tip below the front matter, in English: Markdown with `$$...$$` math, and drawings as inline SVG inside `<figure class="tip-fig">` (use `currentColor`; classes `acc`, `warm`, `soft` for colour). `file` is optional: it adds a link to the original picture or PDF in `assets/tips/` (`type` is `image` or `pdf` for that link's wording). Each tip page also links to its file on GitHub for editing.

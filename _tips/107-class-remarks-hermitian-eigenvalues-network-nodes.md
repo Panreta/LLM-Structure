@@ -7,7 +7,5 @@ note: "Two lecture remarks: Hermitian matrices have real eigenvalues (energies),
 source: "Class remarks"
 ---
 
-# 4.28 课堂笔记
-
-1. 厄密特矩阵的特征值为实数（对应能量）。
-2. 拓扑：三个节点、一个输入一个输出的拓扑结构，可以看作一个节点，代入更新拓扑网络。
+1. The eigenvalues of a Hermitian matrix are real (they correspond to energies).
+2. Topology: a structure of three nodes with one input and one output can be treated as a single node, and substituted back to update the topological network.

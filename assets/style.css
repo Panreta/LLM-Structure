@@ -193,3 +193,11 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:"STIX Two Tex
 .tip-notes{margin-top:8px;max-width:72ch}
 a.story-step{display:inline-block;line-height:26px;max-width:48%;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tip-notes h1,.tip-notes h2{font-size:1.3rem;font-weight:600;line-height:1.25}
+.tip-links{display:flex;flex-wrap:wrap;gap:4px 20px;margin:8px 0 0}
+.tip-links .edit-link{margin-top:8px}
+.tip-fig{margin:16px 0;padding:10px;border:1.5px solid color-mix(in srgb,var(--ink) 18%,transparent);border-radius:12px;background:var(--surface)}
+.tip-fig svg{display:block;width:100%;max-width:520px;height:auto;margin:0 auto;color:var(--ink);font-family:"STIX Two Text",Georgia,serif}
+.tip-fig svg .acc{stroke:var(--focus)} .tip-fig svg text.acc{fill:var(--focus);stroke:none}
+.tip-fig svg .warm{stroke:var(--warm)} .tip-fig svg text.warm{fill:var(--warm);stroke:none}
+.tip-fig svg .soft{fill:color-mix(in srgb,var(--focus) 14%,transparent)}
+.tip-fig figcaption{margin-top:6px;color:var(--muted);font-size:.9rem;text-align:center}
