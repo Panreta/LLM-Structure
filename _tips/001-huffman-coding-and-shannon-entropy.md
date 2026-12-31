@@ -1,6 +1,6 @@
 ---
 title: "Huffman coding and Shannon entropy"
-topic: "Combinatorics"
+topic: "Optimization"
 order: 1
 type: notes
 note: "Frames optimal prefix coding as minimizing Σ p_i l_i under Kraft's inequality Σ 2^{-l_i} ≤ 1, relaxes the lengths to reals, and with a Lagrange multiplier gets l_i = log2(1/p_i), so the best code length lies between the entropy H(p) and H(p)+1."
