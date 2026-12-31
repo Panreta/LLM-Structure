@@ -1,6 +1,6 @@
 ---
 title: "Why gradient descent: loss rate view"
-topic: "Dynamics and optimization"
+topic: "Optimization"
 order: 5
 type: pdf
 file: "assets/tips/005.pdf"

@@ -1,6 +1,6 @@
 ---
 title: "Adaptive learning rates from Euler error"
-topic: "Dynamics and optimization"
+topic: "Optimization"
 order: 6
 type: pdf
 file: "assets/tips/006.pdf"

@@ -1,6 +1,6 @@
 ---
 title: "SGD and momentum as ODE solvers"
-topic: "Dynamics and optimization"
+topic: "Optimization"
 order: 4
 type: pdf
 file: "assets/tips/004.pdf"

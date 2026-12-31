@@ -1,6 +1,6 @@
 ---
 title: "Momentum and Nesterov from damped gradient flow"
-topic: "Dynamics and optimization"
+topic: "Optimization"
 order: 3
 type: pdf
 file: "assets/tips/003.pdf"

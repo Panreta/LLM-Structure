@@ -1,6 +1,6 @@
 ---
 title: "Probability flow ODE for diffusion"
-topic: "Dynamics and optimization"
+topic: "Optimization"
 order: 9
 type: pdf
 file: "assets/tips/009.pdf"

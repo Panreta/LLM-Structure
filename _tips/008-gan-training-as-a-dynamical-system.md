@@ -1,6 +1,6 @@
 ---
 title: "GAN training as a dynamical system"
-topic: "Dynamics and optimization"
+topic: "Optimization"
 order: 8
 type: pdf
 file: "assets/tips/008.pdf"

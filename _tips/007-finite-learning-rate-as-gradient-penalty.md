@@ -1,6 +1,6 @@
 ---
 title: "Finite learning rate as gradient penalty"
-topic: "Dynamics and optimization"
+topic: "Optimization"
 order: 7
 type: pdf
 file: "assets/tips/007.pdf"
