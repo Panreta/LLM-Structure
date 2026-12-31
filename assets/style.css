@@ -181,7 +181,7 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:"STIX Two Tex
 @media (prefers-reduced-motion:reduce){.panel,.panel.open{transition:none}}
 
 /* Tips for Math page (tips.html, assets/tips.js) */
-.home-links{margin:14px 0 0}
+.chip-link{border-style:dashed;color:var(--focus);border-color:var(--focus)}
 .tip-group{margin-top:28px}
 .tip-group-title{margin:0;font-size:1.3rem;font-weight:600}
 .tip-group .cards{margin-top:10px}

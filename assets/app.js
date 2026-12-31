@@ -96,7 +96,6 @@
   function renderFilters() {
     var f = $("#filters");
     f.innerHTML = "";
-    f.hidden = labels.length === 0;
     [""].concat(labels).forEach(function (l) {
       var c = el("button", "chip", l || "All");
       c.type = "button";
@@ -110,6 +109,10 @@
       });
       f.appendChild(c);
     });
+    // The separate Tips for Math page sits in the same row, as a link.
+    var tips = el("a", "chip chip-link", "Tips for Math \u2192");
+    tips.href = "tips.html";
+    f.appendChild(tips);
   }
 
   function renderCards() {
